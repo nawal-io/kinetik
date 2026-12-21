@@ -1,0 +1,3726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>KINETIC — Procedural Visual Engine</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2028%2028%22%20fill%3D%22none%22%20stroke%3D%22%23828fff%22%20stroke-width%3D%221.5%22%3E%3Cpath%20d%3D%22M3%2020%2013%204h5L8%2020Zm7%204L20%208h5L15%2024Z%22%2F%3E%3C%2Fsvg%3E">
+<style>
+:root {
+  --base: #08090a;
+  --panel: #0f1011;
+  --surface: #191a1b;
+  --line: #ffffff14;
+  --text: #f7f8f8;
+  --muted: #9ca1ab;
+  --accent: #828fff;
+  --mono: "Berkeley Mono", ui-monospace, Consolas, monospace;
+  font: 13px/1.45 "Inter Variable", Inter, system-ui, sans-serif;
+  font-feature-settings: "cv01", "ss03";
+  color: var(--text);
+  background: var(--base);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button, select, input[type=text] {
+  background: #ffffff06;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+button { cursor: pointer; font-weight: 510; }
+button:hover, select:hover { background: #ffffff10; }
+button[aria-pressed=true], button[aria-selected=true] { background: #828fff24; color: #c7ccff; }
+button:disabled { opacity: .45; cursor: wait; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.inspector-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.inspector-bar h1 { margin: 0; }
+.inspector-bar button, .header-tools button { font-size: 11px; }
+.header-tools { display: flex; align-items: center; gap: 12px; }
+details.group > summary { list-style: none; cursor: pointer; color: var(--text); }
+details.group > summary::-webkit-details-marker { display: none; }
+details.group > summary::after { content: "+"; float: right; color: var(--muted); }
+details.group[open] > summary::after { content: "−"; }
+details.group > summary h2 { display: inline; }
+details.group[open] > summary { margin-bottom: 14px; }
+.mixer-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mixer-row label { flex: 1; display: flex; align-items: center; gap: 6px; }
+.mixer-row .inline { gap: 4px; }
+.mixer-row button { padding: 3px 7px; }
+.mixer-row output { min-width: 34px; text-align: right; }
+.mixer-row input[type=range] { margin: 0; }
+.number-entry { background: transparent; border: 1px solid var(--line); border-radius: 4px; width: 62px; padding: 3px; color: #c4c8d3; font: 11px var(--mono); }
+dialog {
+  width: min(500px, calc(100% - 24px));
+  max-height: min(75dvh, 560px);
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid #ffffff28;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px #0008;
+}
+dialog::backdrop { background: #08090aba; }
+#command-query { width: 100%; padding: 10px; }
+#command-list { list-style: none; padding: 0; margin: 8px 0 0; overflow: auto; max-height: 46dvh; }
+#command-list li { display: flex; justify-content: space-between; gap: 8px; border-radius: 5px; padding: 8px; cursor: pointer; }
+#command-list li[aria-selected=true] { background: #828fff24; }
+#command-list small { color: var(--muted); }
+@media(max-width: 520px) { #activity { display: none; } }
+header {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand strong { font-size: 17px; font-weight: 590; letter-spacing: .05em; }
+.brand small { padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); }
+.mark { width: 27px; color: var(--accent); }
+#activity { color: var(--muted); text-align: right; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; height: calc(100dvh - 64px); }
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 20px 24px 24px;
+  gap: 16px;
+  background-color: #101113;
+  background-image: radial-gradient(#ffffff16 .65px, transparent .9px);
+  background-size: 16px 16px;
+}
+.stage.dragging { box-shadow: inset 0 0 0 2px var(--accent); }
+.stage-meta { display: flex; justify-content: space-between; gap: 10px; font: 11px var(--mono); color: var(--muted); }
+#source-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#resolution { white-space: nowrap; }
+.viewport { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
+.art {
+  position: relative;
+  width: 1px;
+  height: 1px;
+  background: #171824;
+  box-shadow: 0 0 0 1px #ffffff24, 0 10px 30px #0008;
+  --wipe: 29%;
+}
+.art canvas { display: block; width: 100%; height: 100%; }
+#original { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--wipe)) 0 0); }
+.compare-label {
+  position: absolute;
+  top: 12px;
+  padding: 4px 7px;
+  background: #08090ac9;
+  border: 1px solid #ffffff26;
+  border-radius: 4px;
+  font: 10px var(--mono);
+  pointer-events: none;
+}
+.before { left: 12px; }
+.after { right: 12px; }
+#wipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--wipe);
+  width: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+#wipe::before { content: ""; position: absolute; inset: 0 auto; width: 1px; background: #f7f8f8c0; }
+#wipe span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 34px;
+  border: 1px solid #f7f8f88c;
+  border-radius: 6px;
+  background: #14151b;
+}
+.stage-actions { display: grid; gap: 7px; justify-items: center; min-width: 0; }
+.transport:not([hidden]) { display: flex; align-items: center; gap: 8px; width: min(100%, 420px); }
+.transport input { margin: 0; }
+.transport button { background: var(--surface); padding: 3px 7px; }
+.transport output { min-width: 32px; text-align: right; }
+.dock {
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #0005;
+}
+.dock button { border-color: transparent; background: transparent; }
+.dock button:hover { background: #ffffff10; }
+.dock button[aria-pressed=true] { background: #828fff24; }
+.ratios { display: flex; padding-left: 5px; border-left: 1px solid var(--line); }
+.ratios button { font: 11px var(--mono); }
+aside { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
+.inspector { padding: 19px 16px 12px; }
+.inspector h1 { font-size: 14px; margin: 0 0 13px; font-weight: 590; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: #08090a; border-radius: 7px; padding: 3px; gap: 2px; }
+.tabs button { font-size: 11px; padding: 7px 2px; border: 0; background: transparent; color: var(--muted); }
+.tabs button[aria-selected=true] { background: #828fff24; color: #dce0ff; }
+.tabs button:hover { background: #ffffff12; }
+#controls { overflow: auto; min-height: 0; padding: 0 16px 20px; scrollbar-width: thin; scrollbar-color: #3c3e45 transparent; }
+#controls textarea { display: block; resize: vertical; min-height: 58px; margin-top: 10px; padding: 7px; color: var(--text); background: var(--base); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.group { padding: 16px 0; border-top: 1px solid var(--line); }
+.group h2 { font-size: 12px; font-weight: 590; margin: 0 0 14px; }
+.control { display: block; margin: 0 0 13px; }
+.control:last-child { margin-bottom: 0; }
+.readout, .inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+output { color: #c4c8d3; font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+
+input[type=range] {
+  appearance: none;
+  width: 100%;
+  display: block;
+  margin: 4px 0 0;
+  height: 18px;
+  background: transparent;
+  cursor: ew-resize;
+  --fill: 0%;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--fill), #ffffff24 var(--fill));
+}
+input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: #ffffff24; }
+input[type=range]::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--accent); }
+input[type=range]::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: #d9ddff;
+  margin-top: -3.5px;
+}
+input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: #d9ddff; }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+input[type=color] { padding: 0; width: 42px; height: 24px; background: transparent; border: 0; cursor: pointer; }
+select { min-width: 0; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.vault { width: 100%; margin-bottom: 8px; }
+.help { color: var(--muted); font-size: 11px; margin: 8px 0 0; }
+progress { width: 100%; accent-color: var(--accent); margin-top: 9px; }
+@media (max-width: 760px) {
+  main { height: auto; grid-template-columns: 1fr; }
+  .stage { height: clamp(340px, 62dvh, 680px); padding: 12px; gap: 12px; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  #controls { overflow: visible; }
+}
+@media (max-width: 480px) {
+  .inspector-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.inspector-bar h1 { margin: 0; }
+.inspector-bar button, .header-tools button { font-size: 11px; }
+.header-tools { display: flex; align-items: center; gap: 12px; }
+details.group > summary { list-style: none; cursor: pointer; color: var(--text); }
+details.group > summary::-webkit-details-marker { display: none; }
+details.group > summary::after { content: "+"; float: right; color: var(--muted); }
+details.group[open] > summary::after { content: "−"; }
+details.group > summary h2 { display: inline; }
+details.group[open] > summary { margin-bottom: 14px; }
+.mixer-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mixer-row label { flex: 1; display: flex; align-items: center; gap: 6px; }
+.mixer-row .inline { gap: 4px; }
+.mixer-row button { padding: 3px 7px; }
+.mixer-row output { min-width: 34px; text-align: right; }
+.mixer-row input[type=range] { margin: 0; }
+.number-entry { background: transparent; border: 1px solid var(--line); border-radius: 4px; width: 62px; padding: 3px; color: #c4c8d3; font: 11px var(--mono); }
+dialog {
+  width: min(500px, calc(100% - 24px));
+  max-height: min(75dvh, 560px);
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid #ffffff28;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px #0008;
+}
+dialog::backdrop { background: #08090aba; }
+#command-query { width: 100%; padding: 10px; }
+#command-list { list-style: none; padding: 0; margin: 8px 0 0; overflow: auto; max-height: 46dvh; }
+#command-list li { display: flex; justify-content: space-between; gap: 8px; border-radius: 5px; padding: 8px; cursor: pointer; }
+#command-list li[aria-selected=true] { background: #828fff24; }
+#command-list small { color: var(--muted); }
+@media(max-width: 520px) { #activity { display: none; } }
+header { padding: 0 12px; }
+  .brand small { display: none; }
+  .dock button { padding: 6px; }
+}
+
+.header-tools { gap: 8px; min-width: 0; }
+#activity { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manual-language { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; }
+.manual-language button { padding: 5px 6px; border: 0; }
+#manual-dialog { width: min(790px, calc(100% - 24px)); max-height: min(720px, 88dvh); padding: 0; }
+.manual-heading { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.manual-heading h2 { margin: 0 auto 0 0; font-size: 16px; }
+.manual-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); }
+#manual-nav { display: grid; align-content: start; gap: 4px; padding: 10px; border-right: 1px solid var(--line); background: var(--panel); }
+#manual-nav button { text-align: left; border-color: transparent; }
+#manual-nav button[aria-current=true] { background: #828fff24; color: #dce0ff; }
+#manual-chapter { padding: 20px; min-height: 300px; }
+#manual-chapter h3 { margin: 0 0 14px; font-size: 20px; }
+#manual-chapter dt { font-weight: 590; }
+#manual-chapter dd { margin: 3px 0 14px; color: #d0d6e0; }
+.manual-page-actions { display: flex; justify-content: space-between; gap: 8px; }
+@media(max-width: 680px) { .brand small { display: none; } }
+@media(max-width: 520px) {
+  #commands kbd { display: none; }
+  .manual-layout { grid-template-columns: minmax(0, 1fr); }
+  #manual-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); border-right: 0; border-bottom: 1px solid var(--line); }
+  #manual-chapter { min-height: 0; padding: 14px; }
+}
+@media(max-width: 360px) { .brand { gap: 4px; } .header-tools { gap: 4px; } .brand strong { font-size: 14px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <path d="M3 20 13 4h5L8 20Zm7 4L20 8h5L15 24Z"/>
+    </svg>
+    <strong>KINETIC</strong>
+    <small>Procedural Visual Engine</small>
+  </div>
+  <div class="header-tools"><span id="activity" role="status">Preparing terrain</span><button id="commands" aria-haspopup="dialog">Commands <kbd>Ctrl K</kbd></button>
+    <button id="manual-open" aria-haspopup="dialog" aria-controls="manual-dialog" aria-keyshortcuts="?">Manual</button>
+    <div class="manual-language" role="group" aria-label="Manual language">
+      <button data-manual-language="en" aria-label="English" aria-pressed="true">EN</button>
+      <button data-manual-language="id" aria-label="Bahasa Indonesia" aria-pressed="false">ID</button>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="stage" id="stage" aria-label="Canvas stage">
+    <div class="stage-meta"><span id="source-name">Terrain study</span><span id="resolution"></span></div>
+    <div class="viewport" id="viewport">
+      <div class="art" id="art">
+        <canvas id="processed" aria-label="Processed image"></canvas>
+        <canvas id="original" aria-label="Original image"></canvas>
+        <span class="compare-label before">Original</span><span class="compare-label after">Processed</span>
+        <button id="wipe" role="slider" aria-label="Original image reveal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="29"><span aria-hidden="true">‹ ›</span></button>
+      </div>
+    </div>
+    <div class="stage-actions">
+    <div id="transport" class="transport" hidden>
+      <button id="rewind" aria-label="Return to start">↤</button>
+      <input id="timeline" type="range" min="0" max="1" step=".01" value="0" aria-label="Playback position">
+      <output id="timecode">0:00</output>
+    </div>
+    <nav class="dock" aria-label="Canvas tools">
+      <button id="upload" title="Upload or drop a photo or video">Upload</button>
+      <button id="webcam" aria-pressed="false">Webcam</button>
+      <button id="randomize">Randomize</button>
+      <button id="play" aria-pressed="true" aria-label="Play or pause motion">Pause</button>
+      <div class="ratios" aria-label="Aspect ratio">
+        <button data-ratio="1:1" aria-pressed="false">1:1</button>
+        <button data-ratio="4:5" aria-pressed="false">4:5</button>
+        <button data-ratio="9:16" aria-pressed="false">9:16</button>
+        <button data-ratio="16:9" aria-pressed="true">16:9</button>
+      </div>
+      </nav>
+  </div>
+    <input id="media-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.mov,.webm" hidden>
+  </section>
+  <aside aria-label="Effect inspector">
+    <div class="inspector"><div class="inspector-bar"><h1>Inspector</h1><button id="layers" aria-pressed="false" aria-controls="controls">Layers</button></div><div class="tabs" id="tabs" role="tablist" aria-label="Effect modules"></div></div>
+    <div id="controls" role="tabpanel"></div>
+  </aside>
+</main>
+<dialog id="command-palette" aria-label="Command palette">
+  <input id="command-query" type="text" role="combobox" aria-label="Search effects, presets and export commands" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" placeholder="Search effects, presets, or export…">
+  <ul id="command-list" role="listbox" aria-label="Commands"></ul>
+  <p class="help" id="command-empty" hidden>No matching commands.</p>
+</dialog>
+<dialog id="manual-dialog" lang="en" aria-labelledby="manual-title">
+  <div class="manual-heading">
+    <h2 id="manual-title">KINETIC Manual</h2>
+    <div class="manual-language" role="group" aria-label="Manual language">
+      <button data-manual-language="en" aria-label="English" aria-pressed="true">EN</button>
+      <button data-manual-language="id" aria-label="Bahasa Indonesia" aria-pressed="false">ID</button>
+    </div>
+    <form method="dialog"><button id="manual-close" aria-label="Close manual" autofocus>×</button></form>
+  </div>
+  <div class="manual-layout">
+    <nav id="manual-nav" aria-label="Chapters"></nav>
+    <section id="manual-chapter" aria-labelledby="manual-chapter-title">
+      <h3 id="manual-chapter-title" tabindex="-1"></h3>
+      <dl id="manual-content"></dl>
+      <div class="manual-page-actions">
+        <button id="manual-prev"></button>
+        <button id="manual-next"></button>
+      </div>
+    </section>
+  </div>
+</dialog>
+<script id="worker-code" type="text/plain">
+"use strict";
+
+const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
+const analysisCanvas = new OffscreenCanvas(1, 1);
+const analysisContext = analysisCanvas.getContext("2d", { willReadFrequently: true });
+const preview = new OffscreenCanvas(1, 1);
+const graded = new OffscreenCanvas(1, 1);
+let gradeKey = "";
+const originalPreview = new OffscreenCanvas(1, 1);
+const history = new OffscreenCanvas(1, 1);
+let source;
+let analysis;
+let analysisKey = "";
+let previousField = null;
+let nativeDetector;
+let nativeFaces = [];
+let faceCheckKey = "";
+let faceCheckTime = -Infinity;
+let faceCheckBusy = false;
+let hasHistory = false;
+
+function contextFor(canvas, width, height) {
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  return canvas.getContext("2d");
+}
+
+function terrain(seed = 0) {
+  const canvas = new OffscreenCanvas(1920, 1080);
+  const context = canvas.getContext("2d");
+  const frame = context.createImageData(canvas.width, canvas.height);
+  function heightAt(x, y) {
+    const ridge = .06 + .23 * Math.sin(x * 3.6 - .7 + seed * .47) + .11 * Math.sin(x * 8 + .5);
+    const spine = .72 * Math.exp(-((y - ridge) ** 2) * (7 + 3 * Math.cos(x * 4)) - (x + .04) ** 2 * 1.2);
+    const summit = .36 * Math.exp(-((x - .44) ** 2 * 11 + (y + .14) ** 2 * 9));
+    const strata = Math.sin(x * 17 + y * 11 + 1.5 * Math.sin(y * 8)) * .047;
+    const folds = Math.sin(x * 32 - y * 27 + 3 * Math.sin(x * 6)) * .019;
+    return spine + summit + strata + folds + .024 * Math.sin(x * 65 + y * 40) * Math.cos(y * 54);
+  }
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const u = (x / canvas.width - .5) * 2.5;
+      const v = (y / canvas.height - .5) * 1.46;
+      const height = heightAt(u, v);
+      const slope = heightAt(u + .012, v - .012) - height;
+      const grain = ((x * 173 ^ y * 337 ^ (x * y * 61)) & 255) / 255 - .5;
+      const light = clamp(.085 + height * .76 + slope * 3 + grain * .055);
+      const index = (y * canvas.width + x) * 4;
+      frame.data[index] = 13 + light * 207;
+      frame.data[index + 1] = 17 + light * 192;
+      frame.data[index + 2] = 27 + light * 166;
+      frame.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(frame, 0, 0);
+  return canvas;
+}
+
+function drawSource(context, width, height) {
+  const scale = Math.max(width / source.width, height / source.height);
+  const drawWidth = source.width * scale;
+  const drawHeight = source.height * scale;
+  context.fillStyle = "#08090a";
+  context.fillRect(0, 0, width, height);
+  context.drawImage(source, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+}
+
+function analyze(aspect, smoothness) {
+  const width = Math.max(3, Math.round(288 * Math.min(1, aspect)));
+  const height = Math.max(3, Math.round(288 * Math.min(1, 1 / aspect)));
+  contextFor(analysisCanvas, width, height);
+  drawSource(analysisContext, width, height);
+  const pixels = analysisContext.getImageData(0, 0, width, height).data;
+  const tones = new Float32Array(width * height);
+  const horizontal = new Float32Array(tones.length);
+  const field = new Float32Array(tones.length);
+  const gradientX = new Float32Array(tones.length);
+  const gradientY = new Float32Array(tones.length);
+  for (let index = 0; index < tones.length; index++) {
+    const offset = index * 4;
+    tones[index] = (pixels[offset] * .2126 + pixels[offset + 1] * .7152 + pixels[offset + 2] * .0722) / 255;
+  }
+  const weight = smoothness / 100 * .48;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      horizontal[index] = tones[index] * (1 - 2 * weight)
+        + weight * (tones[index - Number(x > 0)] + tones[index + Number(x < width - 1)]);
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      field[index] = horizontal[index] * (1 - 2 * weight)
+        + weight * (horizontal[index - (y > 0 ? width : 0)] + horizontal[index + (y < height - 1 ? width : 0)]);
+    }
+  }
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const index = y * width + x;
+      const top = index - width;
+      const bottom = index + width;
+      gradientX[index] = field[top + 1] + 2 * field[index + 1] + field[bottom + 1]
+        - field[top - 1] - 2 * field[index - 1] - field[bottom - 1];
+      gradientY[index] = field[bottom - 1] + 2 * field[bottom] + field[bottom + 1]
+        - field[top - 1] - 2 * field[top] - field[top + 1];
+    }
+  }
+  return { width, height, field, gradientX, gradientY, pixels, contours: null };
+}
+
+const bayer4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const bayer8 = Array.from({ length: 64 }, (_, index) => {
+  const x = index % 8;
+  const y = Math.floor(index / 8);
+  return bayer4[(y % 4) * 4 + x % 4] * 4 + [0, 2, 3, 1][Math.floor(y / 4) * 2 + Math.floor(x / 4)];
+});
+const colorCanvas = new OffscreenCanvas(1, 1);
+
+function grade(context, width, height, settings) {
+  const size = Number(settings.bayer);
+  const pitch = size ? Math.max(1, Math.round(settings.pitch * Math.max(width, height) / 960)) : 1;
+  const columns = Math.ceil(width / pitch);
+  const rows = Math.ceil(height / pitch);
+  contextFor(colorCanvas, columns, rows);
+  const colorContext = colorCanvas.getContext("2d", { willReadFrequently: true });
+  colorContext.drawImage(context.canvas, 0, 0, columns, rows);
+  const frame = colorContext.getImageData(0, 0, columns, rows);
+  const stops = [settings.shadow, settings.mid, settings.highlight].map(hex => {
+    const value = parseInt(hex.slice(1), 16);
+    return [value >> 16, (value >> 8) & 255, value & 255];
+  });
+  const palette = Array.from({ length: 256 }, (_, index) => {
+    if (settings.sourceColor === "duotone") return stops[0].map((channel, component) =>
+      Math.round(channel + (stops[2][component] - channel) * index / 255));
+    const position = index * 2 / 255;
+    const lower = Math.min(1, Math.floor(position));
+    return stops[lower].map((channel, component) =>
+      Math.round(channel + (stops[lower + 1][component] - channel) * (position - lower)));
+  });
+  const matrix = size === 4 ? bayer4 : bayer8;
+  const angle = settings.gradientAngle * Math.PI / 180;
+  const dx = settings.directionalGrade ? Math.cos(angle) * .36 : 0;
+  const dy = settings.directionalGrade ? Math.sin(angle) * .36 : 0;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      const index = (y * columns + x) * 4;
+      let tone = (frame.data[index] * .2126 + frame.data[index + 1] * .7152 + frame.data[index + 2] * .0722) / 255;
+      if (size) {
+        const threshold = (matrix[(y % size) * size + x % size] + .5) / (size * size);
+        tone = clamp((tone - .5) * settings.contrast / 100 + .5);
+        tone = clamp(Math.floor(tone * 3 + 1 - threshold) / 3);
+      }
+      tone = clamp(tone + dx * ((x + .5) / columns - .5) + dy * ((y + .5) / rows - .5));
+      const color = palette[Math.round(tone * 255)];
+      frame.data[index] = color[0];
+      frame.data[index + 1] = color[1];
+      frame.data[index + 2] = color[2];
+    }
+  }
+  colorContext.putImageData(frame, 0, 0);
+  context.globalCompositeOperation = settings.blend;
+  context.globalAlpha = 1 - settings.mix / 100;
+  context.imageSmoothingEnabled = false;
+  context.drawImage(colorCanvas, 0, 0, columns * pitch, rows * pitch);
+  context.imageSmoothingEnabled = true;
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = "source-over";
+}
+
+function marchingSquares(data, levels, phase) {
+  const { width, height, field } = data;
+  const paths = Array.from({ length: levels }, () => new Path2D());
+  // Corner and edge order is clockwise, starting at the upper left.
+  for (let y = 0; y < height - 1; y++) {
+    for (let x = 0; x < width - 1; x++) {
+      const index = y * width + x;
+      const topLeft = field[index];
+      const topRight = field[index + 1];
+      const bottomRight = field[index + width + 1];
+      const bottomLeft = field[index + width];
+      const offset = .013 * Math.sin(x * .067 + y * .038 + phase);
+      const first = Math.max(1, Math.ceil((Math.min(topLeft, topRight, bottomRight, bottomLeft) - offset) * (levels + 1)));
+      const last = Math.min(levels, Math.floor((Math.max(topLeft, topRight, bottomRight, bottomLeft) - offset) * (levels + 1)));
+      if (first > last) continue;
+      const corners = [topLeft, topRight, bottomRight, bottomLeft];
+      for (let level = first; level <= last; level++) {
+        const threshold = level / (levels + 1) + offset;
+        const points = [];
+        for (let edge = 0; edge < 4; edge++) {
+          const next = (edge + 1) % 4;
+          if ((corners[edge] >= threshold) === (corners[next] >= threshold)) continue;
+          const fraction = (threshold - corners[edge]) / (corners[next] - corners[edge]);
+          if (edge === 0) points.push([x + fraction, y]);
+          if (edge === 1) points.push([x + 1, y + fraction]);
+          if (edge === 2) points.push([x + 1 - fraction, y + 1]);
+          if (edge === 3) points.push([x, y + 1 - fraction]);
+        }
+        const path = paths[level - 1];
+        if (points.length === 2) {
+          path.moveTo(...points[0]);
+          path.lineTo(...points[1]);
+        } else if (points.length === 4) {
+          const center = (corners[0] + corners[1] + corners[2] + corners[3]) / 4;
+          const alternate = (center >= threshold) !== (corners[0] >= threshold);
+          path.moveTo(...points[0]);
+          path.lineTo(...points[alternate ? 3 : 1]);
+          path.moveTo(...points[2]);
+          path.lineTo(...points[alternate ? 1 : 3]);
+        }
+      }
+    }
+  }
+  return paths;
+}
+
+function drawEffects(context, width, height, settings, phase, audio) {
+  const unit = Math.max(width, height) / 960;
+  const { field, gradientX, gradientY } = analysis;
+  context.save();
+  context.scale(width / (analysis.width - 1), height / (analysis.height - 1));
+  const gridUnit = unit * (analysis.width - 1) / width;
+  if (settings.edges > 0) {
+    const path = new Path2D();
+    for (let y = 1; y < analysis.height - 1; y++) {
+      for (let x = 1; x < analysis.width - 1; x++) {
+        const index = y * analysis.width + x;
+        if (Math.hypot(gradientX[index], gradientY[index]) < settings.threshold / 35) continue;
+        path.rect(x, y, 1, 1);
+      }
+    }
+    context.globalAlpha = settings.edges / 100;
+    context.fillStyle = settings.highlight;
+    context.fill(path);
+  }
+  if (settings.opacity > 0) {
+    const levels = Math.round(clamp(settings.levels + audio * 8, 4, 32));
+    const pathKey = [levels, phase.toFixed(3), settings.detail].join("/");
+    if (analysis.pathKey !== pathKey) {
+      let data = analysis;
+      if (settings.detail < 55) {
+        const strength = (55 - settings.detail) / 55;
+        if (analysis.detailKey !== settings.detail) {
+          analysis.detailField = Float32Array.from(field, (tone, index) => {
+            const left = index % analysis.width > 0 ? index - 1 : index;
+            const right = index % analysis.width < analysis.width - 1 ? index + 1 : index;
+            const top = Math.max(0, index - analysis.width);
+            const bottom = Math.min(field.length - 1, index + analysis.width);
+            return tone * (1 - strength) + (field[left] + field[right] + field[top] + field[bottom]) * strength / 4;
+          });
+          analysis.detailKey = settings.detail;
+        }
+        data = { ...analysis, field: analysis.detailField };
+      }
+      analysis.contours = marchingSquares(data, levels, phase);
+      analysis.pathKey = pathKey;
+    }
+    context.strokeStyle = settings.highlight;
+    context.lineCap = "round";
+    analysis.contours.forEach((path, index) => {
+      const major = index % 4 === 0;
+      context.globalAlpha = settings.opacity / 100 * (major ? 1 : .57);
+      context.lineWidth = settings.stroke * gridUnit * (major ? 1.25 : .75);
+      context.stroke(path);
+    });
+  }
+  if (settings.density > 0 || settings.shape !== "off") {
+    const step = Math.round(25 - settings.density * .2);
+    const vectors = new Path2D();
+    const marks = new Path2D();
+    for (let y = step; y < analysis.height - 1; y += step) {
+      for (let x = step; x < analysis.width - 1; x += step) {
+        const index = y * analysis.width + x;
+        const angle = Math.atan2(gradientY[index], gradientX[index]) + Math.PI / 2
+          + settings.curl / 30 * Math.sin(x / 18 - y / 26 + phase);
+        const length = settings.length * gridUnit / 2;
+        if (settings.density > 0) {
+          vectors.moveTo(x - Math.cos(angle) * length, y - Math.sin(angle) * length);
+          vectors.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+        }
+        if (settings.shape === "dots" || settings.shape === "nodes") {
+          const radius = settings.shape === "dots" ? .35 + field[index] * 2.1 : .65;
+          marks.moveTo(x + radius, y);
+          marks.arc(x, y, radius, 0, Math.PI * 2);
+          if (settings.shape === "nodes" && x + step < analysis.width - 1 && field[index] > .35) {
+            vectors.moveTo(x, y);
+            vectors.lineTo(x + step, y);
+          }
+        } else if (settings.shape === "cross") {
+          vectors.moveTo(x - 1.6, y);
+          vectors.lineTo(x + 1.6, y);
+          vectors.moveTo(x, y - 1.6);
+          vectors.lineTo(x, y + 1.6);
+        }
+      }
+    }
+    context.globalAlpha = .58;
+    context.lineWidth = gridUnit;
+    context.strokeStyle = settings.highlight;
+    context.fillStyle = settings.highlight;
+    context.stroke(vectors);
+    context.fill(marks);
+  }
+  context.restore();
+  if (settings.hud) {
+    context.save();
+    context.strokeStyle = settings.highlight;
+    context.fillStyle = settings.highlight;
+    context.globalAlpha = .67;
+    context.lineWidth = unit;
+    const inset = 23 * unit;
+    const arm = 16 * unit;
+    context.beginPath();
+    for (const [x, dx] of [[inset, 1], [width - inset, -1]]) {
+      for (const [y, dy] of [[inset, 1], [height - inset, -1]]) {
+        context.moveTo(x + dx * arm, y);
+        context.lineTo(x, y);
+        context.lineTo(x, y + dy * arm);
+      }
+    }
+    for (let index = 1; index < 20; index++) {
+      const x = index * width / 20;
+      context.moveTo(x, height - inset);
+      context.lineTo(x, height - inset - (index % 5 === 0 ? 7 : 3) * unit);
+    }
+    context.stroke();
+    context.font = 10 * unit + "px monospace";
+    context.fillText("Seed " + settings.seed, inset + 5 * unit, height - inset - 9 * unit);
+    context.textAlign = "right";
+    context.fillText(width + " × " + height, width - inset - 5 * unit, height - inset - 9 * unit);
+    context.restore();
+  }
+}
+
+
+const layerCanvas = new OffscreenCanvas(1, 1);
+const motionCanvas = new OffscreenCanvas(1, 1);
+const maskCanvas = new OffscreenCanvas(1, 1);
+const rasterCanvas = new OffscreenCanvas(1, 1);
+const inks = {
+  cobalt: ["#101f55", "#e6eaff", "#698bff"], electric: ["#071a3b", "#9ed1ff", "#3b70f4"],
+  cyan: ["#092832", "#dbfcf4", "#3ebcb9"], forest: ["#172f24", "#f0ead0", "#adc285"],
+  red: ["#381619", "#ffe1cb", "#e3524e"], mono: ["#131418", "#f1f0ed", "#a8a7a4"],
+  signal: ["#2f2526", "#fff2cc", "#ff6c43"]
+};
+
+function noise(x, y, seed) {
+  let value = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1442695041);
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
+}
+
+function sample(x, y) {
+  const ix = Math.round(clamp(x) * (analysis.width - 1));
+  const iy = Math.round(clamp(y) * (analysis.height - 1));
+  const index = iy * analysis.width + ix;
+  return { tone: analysis.field[index], gx: analysis.gradientX[index], gy: analysis.gradientY[index] };
+}
+
+function edgeNodes(settings) {
+  const key = [settings.nodes, settings.threshold, settings.seed, settings.motionSpeed].join("/");
+  if (analysis.nodeKey === key) return analysis.nodes;
+  const nodes = [];
+  const step = Math.round(23 - settings.nodes * .17);
+  const cutoff = .025 + settings.threshold * .006;
+  for (let y = 2; y < analysis.height - 2; y += step) {
+    for (let x = 2; x < analysis.width - 2; x += step) {
+      let best;
+      for (let py = y; py < Math.min(y + step, analysis.height - 1); py += 2) {
+        for (let px = x; px < Math.min(x + step, analysis.width - 1); px += 2) {
+          const index = py * analysis.width + px;
+          const gx = analysis.gradientX[index];
+          const gy = analysis.gradientY[index];
+          const strength = Math.hypot(gx, gy);
+          const temporal = (analysis.motionDelta?.[index] || 0) * settings.motionSpeed / 125;
+          const rank = (strength + temporal) * (.78 + noise(px, py, settings.seed) * .44);
+          if (strength >= cutoff && (!best || best.rank < rank)) {
+            best = { x: px / (analysis.width - 1), y: py / (analysis.height - 1),
+              strength, rank, angle: Math.atan2(gy, gx) + Math.PI / 2 };
+          }
+        }
+      }
+      if (best) nodes.push(best);
+    }
+  }
+  analysis.nodeKey = key;
+  analysis.nodes = nodes.sort((a, b) => b.rank - a.rank).slice(0, 260);
+  analysis.triangles = null;
+  return analysis.nodes;
+}
+
+function delaunay(nodes, aspect) {
+  if (analysis.triangles) return analysis.triangles;
+  const points = nodes.map(point => ({ x: point.x * aspect, y: point.y }));
+  const size = 10 * Math.max(aspect, 1);
+  points.push({ x: -size, y: -size }, { x: size, y: -size }, { x: 0, y: size });
+  function triangle(a, b, c) {
+    const A = points[a], B = points[b], C = points[c];
+    const bx = B.x - A.x, by = B.y - A.y, cx = C.x - A.x, cy = C.y - A.y;
+    const determinant = 2 * (bx * cy - by * cx);
+    if (Math.abs(determinant) < 1e-12) return null;
+    const bLength = bx * bx + by * by, cLength = cx * cx + cy * cy;
+    const dx = (cy * bLength - by * cLength) / determinant;
+    const dy = (bx * cLength - cx * bLength) / determinant;
+    return { a, b, c, x: A.x + dx, y: A.y + dy, radius: dx * dx + dy * dy };
+  }
+  function edges(face) { return [[face.a, face.b], [face.b, face.c], [face.c, face.a]]; }
+  const edgeKey = (a, b) => Math.min(a, b) + ":" + Math.max(a, b);
+  let triangles = [triangle(nodes.length, nodes.length + 1, nodes.length + 2)];
+  for (let index = 0; index < nodes.length; index++) {
+    const point = points[index];
+    const boundary = new Map();
+    triangles = triangles.filter(face => {
+      if ((point.x - face.x) ** 2 + (point.y - face.y) ** 2 > face.radius + 1e-12) return true;
+      for (const [a, b] of edges(face)) {
+        const key = edgeKey(a, b);
+        if (boundary.has(key)) boundary.delete(key);
+        else boundary.set(key, [a, b]);
+      }
+      return false;
+    });
+    for (const [a, b] of boundary.values()) {
+      const next = triangle(a, b, index);
+      if (next) triangles.push(next);
+    }
+  }
+  const result = new Map();
+  for (const face of triangles) {
+    if (Math.max(face.a, face.b, face.c) >= nodes.length) continue;
+    for (const [a, b] of edges(face)) result.set(edgeKey(a, b), [a, b]);
+  }
+  analysis.triangles = [...result.values()];
+  return analysis.triangles;
+}
+
+function subjectRegions(settings, guide) {
+  const key = [guide?.x, guide?.y, settings.subjectConfidence, settings.subjectCount, settings.seed].join("/");
+  if (analysis.regionKey === key) return analysis.regions;
+  const previous = { key: analysis.nodeKey, nodes: analysis.nodes, triangles: analysis.triangles };
+  const nodes = edgeNodes({ ...settings, nodes: 68, threshold: 10 + settings.subjectConfidence / 3 });
+  analysis.nodeKey = previous.key;
+  analysis.nodes = previous.nodes;
+  analysis.triangles = previous.triangles;
+  const targets = [];
+  if (guide) targets.push({ ...guide, width: .36, height: .55 });
+  for (const point of nodes) {
+    if (targets.length >= Number(settings.subjectCount)) break;
+    if (targets.some(target => Math.hypot(point.x - target.x, point.y - target.y) < .24)) continue;
+    const nearby = nodes.filter(candidate => Math.hypot(candidate.x - point.x, candidate.y - point.y) < .17);
+    if (!nearby.length) continue;
+    const mean = nearby.reduce((sum, node) => ({ x: sum.x + node.x, y: sum.y + node.y }), { x: 0, y: 0 });
+    targets.push({ x: mean.x / nearby.length, y: mean.y / nearby.length,
+      width: .3 + Math.min(.15, nearby.length / 300), height: .44 });
+  }
+  analysis.regionKey = key;
+  analysis.regions = targets;
+  return targets;
+}
+
+function trackNativeFace(message) {
+  const key = [message.generation, message.aspect].join("/");
+  const now = performance.now();
+  if (key !== faceCheckKey) {
+    nativeFaces = [];
+    faceCheckTime = -Infinity;
+    faceCheckKey = key;
+  }
+  if (message.kind !== "preview" || message.guide || typeof self.FaceDetector !== "function"
+    || faceCheckBusy || now - faceCheckTime < (message.temporal ? 650 : Infinity) && Number.isFinite(faceCheckTime)) return;
+  if (!nativeDetector) {
+    try { nativeDetector = new self.FaceDetector({ fastMode: true, maxDetectedFaces: 3 }); }
+    catch { return; }
+  }
+  faceCheckTime = now;
+  faceCheckBusy = true;
+  const width = analysisCanvas.width, height = analysisCanvas.height;
+  (async () => {
+    const image = await createImageBitmap(analysisCanvas);
+    try {
+      const faces = await nativeDetector.detect(image);
+      if (faceCheckKey !== key) return;
+      nativeFaces = faces.map(({ boundingBox, landmarks }) => ({
+        x: (boundingBox.x + boundingBox.width / 2) / width,
+        y: (boundingBox.y + boundingBox.height / 2) / height,
+        width: boundingBox.width / width, height: boundingBox.height / height,
+        landmarks: (landmarks || []).flatMap(mark => mark.locations.map(point => ({ x: point.x / width, y: point.y / height }))),
+        native: true
+      })).sort((a, b) => b.width * b.height - a.width * a.height);
+      self.postMessage({ type: "guides-ready" });
+    } finally { image.close(); }
+  })().catch(() => {}).finally(() => { faceCheckBusy = false; });
+}
+
+function applyGuideMask(context, width, height, settings, regions, face) {
+  if (settings.subjectMode === "off" && settings.faceField === "off") return;
+  const mask = contextFor(maskCanvas, width, height);
+  mask.clearRect(0, 0, width, height);
+  const strength = settings.subjectStrength / 100;
+  const outside = settings.subjectMode === "only" ? 0 : settings.subjectMode === "emphasize" ? 1 - strength : 1;
+  mask.fillStyle = "rgba(255,255,255," + outside + ")";
+  mask.fillRect(0, 0, width, height);
+  if (settings.subjectMode !== "off") {
+    for (const region of regions) {
+      const radius = settings.subjectMode === "only" ? 1 : .94;
+      mask.save();
+      mask.translate(region.x * width, region.y * height);
+      mask.scale(region.width * width / 2, region.height * height / 2);
+      if (settings.subjectMode === "protect") mask.globalCompositeOperation = "destination-out";
+      const gradient = mask.createRadialGradient(0, 0, settings.subjectMode === "only" ? .78 : .28, 0, 0, radius);
+      gradient.addColorStop(0, "rgba(255,255,255," + strength + ")");
+      gradient.addColorStop(1, "transparent");
+      mask.fillStyle = gradient;
+      mask.fillRect(-1, -1, 2, 2);
+      mask.restore();
+    }
+  }
+  if (face && settings.personMode !== "off" && settings.faceField !== "off") {
+    mask.save();
+    mask.globalCompositeOperation = "destination-out";
+    mask.translate(face.x * width, face.y * height);
+    const scale = settings.protection / 100 + settings.spread / 140;
+    mask.scale(face.width * width * scale * .5, face.height * height * scale * (face.native ? .57 : .22));
+    const gradient = mask.createRadialGradient(0, 0, .18, 0, 0, 1);
+    gradient.addColorStop(0, settings.faceField === "exclude" ? "white" : "#ffffffa0");
+    gradient.addColorStop(1, "transparent");
+    mask.fillStyle = gradient;
+    mask.fillRect(-1, -1, 2, 2);
+    mask.restore();
+    if (settings.faceField === "exclude" && face.landmarks?.length) {
+      mask.save();
+      mask.globalCompositeOperation = "destination-out";
+      const radius = Math.max(2, face.width * width * (.09 + settings.spread / 220));
+      for (const landmark of face.landmarks) {
+        const x = landmark.x * width, y = landmark.y * height;
+        const local = mask.createRadialGradient(x, y, radius * .3, x, y, radius);
+        local.addColorStop(0, "white");
+        local.addColorStop(1, "transparent");
+        mask.fillStyle = local;
+        mask.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+      mask.restore();
+    }
+  }
+  context.globalCompositeOperation = "destination-in";
+  context.drawImage(maskCanvas, 0, 0);
+  context.globalCompositeOperation = "source-over";
+}
+
+function drawMaterial(context, width, height, settings, regions) {
+  if (settings.subjectMode !== "only" || settings.material === "look" || !regions.length) return;
+  const pitch = Math.max(1, Math.round(settings.fragment * Math.min(width, height) / 1080));
+  for (const region of regions) {
+    const left = Math.max(0, Math.floor((region.x - region.width / 2) * width));
+    const top = Math.max(0, Math.floor((region.y - region.height / 2) * height));
+    const right = Math.min(width, (region.x + region.width / 2) * width);
+    const bottom = Math.min(height, (region.y + region.height / 2) * height);
+    for (let y = top; y < bottom; y += pitch) {
+      for (let x = left; x < right; x += pitch) {
+        const u = x / width, v = y / height;
+        if (settings.material === "pixels") {
+          context.fillStyle = sourceSwatch(u, v);
+          context.fillRect(x, y, pitch, pitch);
+        } else {
+          const shift = (noise(x, y, settings.seed) - .5) * pitch * 1.8;
+          context.drawImage(analysisCanvas, clamp((x + shift) / width) * (analysis.width - 2),
+            clamp((y - shift) / height) * (analysis.height - 2), 1 + pitch / width * (analysis.width - 1),
+            1 + pitch / height * (analysis.height - 1), x, y, pitch, pitch);
+        }
+      }
+    }
+  }
+}
+
+function sourceSwatch(x, y) {
+  const offset = (Math.round(clamp(y) * (analysis.height - 1)) * analysis.width + Math.round(clamp(x) * (analysis.width - 1))) * 4;
+  return "rgb(" + analysis.pixels[offset] + "," + analysis.pixels[offset + 1] + "," + analysis.pixels[offset + 2] + ")";
+}
+
+function drawPrint(context, width, height, settings, phase) {
+  const pitch = Math.max(1, Math.round(settings.printPitch * Math.min(width, height) / 1080));
+  const columns = Math.ceil(width / pitch), rows = Math.ceil(height / pitch);
+  const raster = contextFor(rasterCanvas, columns, rows);
+  drawSource(raster, columns, rows);
+  const original = raster.getImageData(0, 0, columns, rows);
+  const levels = new Float32Array(columns * rows);
+  const algorithm = settings.printAlgorithm;
+  const contrast = settings.printContrast / 100;
+  const threshold = settings.printThreshold / 100;
+  const pair = settings.printPalette === "custom" ? [settings.shadow, settings.highlight] : inks[settings.printPalette].slice(0, 2);
+  const colors = pair.map(hex =>
+    [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16)));
+  if (settings.printInvert) colors.reverse();
+  for (let index = 0; index < levels.length; index++) {
+    const offset = index * 4;
+    levels[index] = (original.data[offset] * .2126 + original.data[offset + 1] * .7152 + original.data[offset + 2] * .0722) / 255;
+  }
+  const taps = algorithm === "atkinson" ? [[1, 0, .125], [2, 0, .125], [-1, 1, .125], [0, 1, .125], [1, 1, .125], [0, 2, .125]]
+    : algorithm === "floyd" ? [[1, 0, 7 / 16], [-1, 1, 3 / 16], [0, 1, 5 / 16], [1, 1, 1 / 16]] : [];
+  const edgeStrength = settings.preserve / 100;
+  const adjusted = Float32Array.from(levels, (tone, index) => {
+    const right = levels[index + Number(index % columns + 1 < columns)];
+    const down = levels[index + (index + columns < levels.length ? columns : 0)];
+    return clamp((tone - .5) * contrast + .5 + (Math.abs(tone - right) + Math.abs(tone - down)) * edgeStrength * .3);
+  });
+  const drift = Math.floor(Math.sin(phase) * settings.printMotion / 6);
+  const matrix = algorithm === "bayer4" ? bayer4 : bayer8;
+  const side = algorithm === "bayer4" ? 4 : 8;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      const index = y * columns + x;
+      const tone = clamp(adjusted[index]);
+      let cut = threshold;
+      if (algorithm.startsWith("bayer")) cut += ((matrix[((y + 32 + drift) % side) * side + x % side] + .5) / (side * side) - .5) * .8;
+      if (algorithm === "blue") {
+        const highPass = noise(x, y, settings.seed + drift) -
+          (noise(x - 1, y, settings.seed + drift) + noise(x + 1, y, settings.seed + drift)
+          + noise(x, y - 1, settings.seed + drift) + noise(x, y + 1, settings.seed + drift)) / 4;
+        cut += highPass * .75;
+      }
+      const paper = Number(tone >= cut);
+      for (const [dx, dy, fraction] of taps) {
+        if (x + dx >= 0 && x + dx < columns && y + dy < rows) adjusted[index + dx + dy * columns] += (tone - paper) * fraction;
+      }
+      const offset = index * 4;
+      original.data.set(colors[paper], offset);
+      original.data[offset + 3] = 255;
+    }
+  }
+  raster.putImageData(original, 0, 0);
+  context.imageSmoothingEnabled = false;
+  context.drawImage(rasterCanvas, 0, 0, columns * pitch, rows * pitch);
+  context.imageSmoothingEnabled = true;
+}
+
+function drawMemory(context, width, height, settings, phase, nodes) {
+  const unit = Math.min(width, height) / 1080;
+  const pitch = Math.max(2, Math.round(unit * settings.memoryPitch));
+  const [ink, paper, accent] = inks[settings.memoryPalette];
+  const motion = settings.entropy / 100 * Math.sin(phase);
+  context.font = Math.max(3, pitch) + "px monospace";
+  for (let y = 0; y < height; y += pitch) {
+    for (let x = 0; x < width; x += pitch) {
+      const signal = sample(x / width, y / height);
+      const tone = clamp(signal.tone + (noise(x, y, settings.seed) - .5) * (Math.abs(motion) + .1));
+      if (settings.memoryMode === "glyph") {
+        context.fillStyle = tone > settings.binaryCut / 100 ? paper : accent;
+        context.fillText(" .:+=#%@"[Math.round(tone * 7)], x, y + pitch);
+      } else {
+        const echo = settings.memoryMode === "echo";
+        context.fillStyle = echo ? sourceSwatch(x / width, y / height) : tone >= settings.binaryCut / 100 ? paper : ink;
+        context.fillRect(x, y, pitch * (echo ? 1 + signal.tone * settings.feedback / 16 : 1), echo ? Math.max(1, pitch * .52) : pitch);
+      }
+    }
+  }
+  context.strokeStyle = accent;
+  context.lineWidth = Math.max(.5, unit);
+  for (const [index, point] of nodes.slice(0, settings.windows).entries()) {
+    const x = point.x * width, y = point.y * height;
+    const box = Math.max(4, (35 + settings.feedback) * unit);
+    const dx = clamp(point.x + (index % 2 ? -.12 : .12), .02, .9) * width;
+    const dy = clamp(point.y + .07, .02, .85) * height;
+    context.drawImage(analysisCanvas, clamp(point.x - .035) * (analysis.width - 1),
+      clamp(point.y - .03) * (analysis.height - 1), analysis.width * .07, analysis.height * .06,
+      dx, dy, box, box * .6);
+    context.strokeRect(dx, dy, box, box * .6);
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(dx, dy);
+    context.stroke();
+  }
+}
+
+const motionPrograms = ["flow", "pulse", "scan", "parallax", "assemble", "orbit", "wave", "glitch"];
+function motionMode(settings, phase) {
+  return settings.motion === "auto" ? motionPrograms[Math.floor(phase / (Math.PI / 4)) % 8] : settings.motion;
+}
+function motionPoint(point, settings, phase, strength, bands) {
+  const mode = motionMode(settings, phase);
+  const amount = settings.motionAmount / 1300;
+  const centerX = point.x - .5, centerY = point.y - .5;
+  const pulse = Math.sin(phase);
+  const bass = 1 + bands.bass * settings.bass / 125;
+  let x = point.x, y = point.y, scale = bass;
+  switch (mode) {
+    case "flow": x += Math.cos(point.angle || 0) * pulse * amount * .1; y += Math.sin(point.angle || 0) * pulse * amount * .1; break;
+    case "pulse": scale *= 1 + pulse * amount * 5; break;
+    case "scan": y += Math.exp(-Math.abs(point.y - (.5 + pulse * .5)) * 24) * amount; break;
+    case "parallax": x += pulse * amount * strength; y += Math.cos(phase) * amount * strength * .4; break;
+    case "assemble": x += centerX * (1 - pulse) * amount * 3; y += centerY * (1 - pulse) * amount * 3; break;
+    case "orbit": x = .5 + centerX * Math.cos(pulse * amount) - centerY * Math.sin(pulse * amount);
+      y = .5 + centerX * Math.sin(pulse * amount) + centerY * Math.cos(pulse * amount); break;
+    case "wave": y += Math.sin(point.x * 10 + phase) * amount; break;
+    case "glitch": x += (noise(Math.floor(point.y * 28), 4, settings.seed + Math.floor(phase * 5)) - .5) * amount * 2; break;
+  }
+  return { x, y, scale };
+}
+
+function drawGeometry(id, context, width, height, settings, phase, bands, nodes, regions) {
+  const unit = Math.max(width, height) / 960;
+  const anchor = Math.floor(noise(19, 7, settings.seed) * nodes.length);
+  const first = nodes[anchor];
+  const points = nodes.map(node => motionPoint(node, settings, phase, node.strength, bands));
+  const marks = ["circle", "square", "diamond", "cross", "bracket"];
+  const path = new Path2D();
+  if (id === "links") {
+    const mode = settings.linkMode;
+    const links = new Set();
+    const maxDistance = unit * settings.distance * (1 + bands.mid * settings.midLink / 95);
+    function connect(a, b) {
+      const from = points[a], to = points[b];
+      const dx = (from.x - to.x) * width, dy = (from.y - to.y) * height;
+      if (Math.hypot(dx, dy) > maxDistance) return;
+      const key = Math.min(a, b) + ":" + Math.max(a, b);
+      if (links.has(key)) return;
+      const support = [.2, .4, .6, .8].reduce((sum, progress) => {
+        const point = sample(from.x + (to.x - from.x) * progress, from.y + (to.y - from.y) * progress);
+        return sum + Math.hypot(point.gx, point.gy);
+      }, 0) / 4;
+      if (support < settings.confidence / 180 * Math.min(nodes[a].strength, nodes[b].strength)) return;
+      links.add(key);
+      path.moveTo(from.x * width, from.y * height);
+      if (mode === "orthogonal") path.lineTo(to.x * width, from.y * height);
+      path.lineTo(to.x * width, to.y * height);
+    }
+    if (mode === "delaunay" || mode === "hybrid") {
+      for (const [a, b] of delaunay(nodes, width / height)) connect(a, b);
+    }
+    if (mode === "radial") {
+      for (let index = 1; index < nodes.length; index++) connect(0, index);
+    } else if (mode !== "delaunay") {
+      for (let a = 0; a < nodes.length; a++) {
+        const nearest = [];
+        for (let b = 0; b < nodes.length; b++) {
+          if (a === b) continue;
+          const dx = (nodes[b].x - nodes[a].x) * width, dy = (nodes[b].y - nodes[a].y) * height;
+          const distance = Math.hypot(dx, dy);
+          if (distance > maxDistance) continue;
+          const alignment = Math.abs(Math.cos(Math.atan2(dy, dx) - nodes[a].angle));
+          nearest.push([b, mode === "edge" ? distance / (.16 + alignment) : distance]);
+        }
+        nearest.sort((a, b) => a[1] - b[1]).slice(0, mode === "proximity" ? 3 : 1).forEach(([b]) => connect(a, b));
+      }
+    }
+    context.lineWidth = unit * settings.linkWidth;
+  } else if (id === "circles" || id === "intersections") {
+    if (!first) return;
+    const x = points[anchor].x * width, y = points[anchor].y * height;
+    const angle = settings.chainAngle * Math.PI / 180;
+    const pressure = direction => [1, 2, 3].reduce((total, step) => {
+      const point = sample(first.x + Math.cos(angle) * direction * step * .07, first.y + Math.sin(angle) * direction * step * .07);
+      return total + Math.hypot(point.gx, point.gy);
+    }, 0);
+    const direction = pressure(1) <= pressure(-1) ? 1 : -1;
+    const dx = direction * Math.cos(angle), dy = direction * Math.sin(angle);
+    let radius = settings.baseRadius * unit * points[anchor].scale;
+    let distance = 0;
+    for (let index = 0; index < settings.chainCount; index++) {
+      const cx = x + distance * dx, cy = y + distance * dy;
+      if (id === "circles") {
+        path.moveTo(cx + radius, cy);
+        path.arc(cx, cy, radius, 0, Math.PI * 2);
+      }
+      const nextRadius = radius * settings.chainRatio;
+      const spacing = (radius + nextRadius) * .63;
+      if (id === "intersections" && index < settings.chainCount - 1 && radius > 0) {
+        const axial = (radius ** 2 - nextRadius ** 2 + spacing ** 2) / (2 * spacing);
+        const heightFromCenter = Math.sqrt(Math.max(0, radius ** 2 - axial ** 2));
+        const sx = cx + axial * dx, sy = cy + axial * dy;
+        for (const sign of [-1, 1]) {
+          const ix = sx - dy * sign * heightFromCenter, iy = sy + dx * sign * heightFromCenter;
+          path.moveTo(ix + 2.5 * unit, iy);
+          path.arc(ix, iy, 2.5 * unit, 0, Math.PI * 2);
+        }
+      }
+      distance += spacing;
+      radius = nextRadius;
+    }
+    context.lineWidth = Math.max(.6, unit);
+  } else {
+    context.font = Math.max(7, unit * 10) + "px monospace";
+    for (const [index, point] of nodes.entries()) {
+      if (id === "motifs" && index > 13 || id === "labels" && index % 3 !== 0) continue;
+      const position = points[index];
+      const shift = id === "nodes" && settings.seed !== 24 ? .24 : 0;
+      let x = clamp(position.x + (noise(index, 21, settings.seed) - .5) * shift, .02, .98) * width;
+      let y = clamp(position.y + (noise(index, 37, settings.seed) - .5) * shift, .02, .98) * height;
+      const region = regions[0];
+      if (region && settings.personMode !== "off") {
+        const weight = settings.fit / 100 * .3;
+        if (settings.personMode === "pose" || settings.personMode === "full") {
+          const targets = [[0, -.30], [-.19, -.08], [.19, -.08], [-.28, .14], [.28, .14], [-.11, .24], [.11, .24], [-.15, .45], [.15, .45]];
+          const [rx, ry] = targets[index % targets.length];
+          x += ((region.x + region.width * rx) * width - x) * weight;
+          y += ((region.y + region.height * ry) * height - y) * weight;
+        } else {
+          const angle = Math.atan2(point.y - region.y, point.x - region.x);
+          const scale = settings.personMode === "face" ? .43 : 1;
+          x += ((region.x + Math.cos(angle) * region.width * .5 * scale) * width - x) * weight;
+          y += ((region.y + Math.sin(angle) * region.height * .5 * scale) * height - y) * weight;
+        }
+      }
+      if (id === "labels") {
+        context.fillText(Math.round(point.x * 99) + "." + Math.round(point.y * 99), x + 3 * unit, y - 3 * unit);
+        continue;
+      }
+      const floor = Math.min(settings.minShape, settings.maxShape);
+      const span = Math.abs(settings.maxShape - settings.minShape);
+      const level = (clamp(point.strength) * settings.featureSize + noise(index, 3, settings.seed) * settings.variation
+        + (1 - index / nodes.length) ** 3 * settings.hierarchy) / 100;
+      const size = (id === "motifs" ? 10 + span * .55 : floor + span * clamp(level) + settings.pointRadius) * unit * position.scale / 2;
+      const shape = id === "motifs" || settings.geometryShape === "mixed" ? marks[index % marks.length] : settings.geometryShape;
+      context.save();
+      context.translate(x, y);
+      context.rotate(point.angle);
+      context.beginPath();
+      if (shape === "circle") context.arc(0, 0, size, 0, Math.PI * 2);
+      if (shape === "square") context.rect(-size, -size, size * 2, size * 2);
+      if (shape === "diamond") {
+        context.moveTo(0, -size);
+        context.lineTo(size, 0);
+        context.lineTo(0, size);
+        context.lineTo(-size, 0);
+        context.closePath();
+      }
+      if (shape === "cross") {
+        context.moveTo(-size, 0); context.lineTo(size, 0);
+        context.moveTo(0, -size); context.lineTo(0, size);
+      }
+      if (shape === "bracket") {
+        context.moveTo(-size, 0); context.lineTo(-size, -size); context.lineTo(0, -size);
+        context.moveTo(0, size); context.lineTo(size, size); context.lineTo(size, 0);
+      }
+      context.lineWidth = unit * settings.shapeStroke;
+      context.stroke();
+      context.restore();
+    }
+  }
+  context.stroke(path);
+}
+
+function drawGrid(context, width, height, settings, phase) {
+  if (settings.gridMode === "tile" || settings.gridMode === "kaleidoscope") {
+    const zoom = .38 + noise(31, 7, settings.seed) * .54;
+    const sw = analysis.width * zoom, sh = analysis.height * zoom;
+    const sx = (analysis.width - sw) * noise(17, 5, settings.seed);
+    const sy = (analysis.height - sh) * noise(19, 8, settings.seed);
+    const divisions = Math.max(3, Math.round(settings.gridCount / 2));
+    if (settings.gridMode === "tile") {
+      const w = width / divisions, h = height / divisions;
+      for (let y = 0; y < divisions; y++) {
+        for (let x = 0; x < divisions; x++) {
+          context.save();
+          context.translate(x * w, y * h);
+          if ((x + y) % 2) { context.translate(w, 0); context.scale(-1, 1); }
+          context.drawImage(analysisCanvas, sx, sy, sw, sh, 0, 0, w, h);
+          context.restore();
+        }
+      }
+    } else {
+      const radius = Math.hypot(width, height);
+      const angle = Math.PI / divisions;
+      context.translate(width / 2, height / 2);
+      context.rotate(phase * .14 + noise(13, 10, settings.seed) * Math.PI);
+      for (let slice = 0; slice < divisions * 2; slice++) {
+        context.save();
+        context.rotate(slice * angle);
+        if (slice % 2) { context.rotate(angle); context.scale(1, -1); }
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.lineTo(radius, 0);
+        context.lineTo(radius * Math.cos(angle), radius * Math.sin(angle));
+        context.clip();
+        context.drawImage(analysisCanvas, sx, sy, sw, sh, 0, -radius * .15, radius, radius);
+        context.restore();
+      }
+    }
+    return;
+  }
+  const unit = Math.min(width, height) / 1080;
+  const divisions = settings.gridCount;
+  context.lineWidth = Math.max(.5, unit);
+  if (settings.gridMode === "measure") {
+    context.beginPath();
+    for (let index = 1; index < divisions; index++) {
+      context.moveTo(width * index / divisions, 0);
+      context.lineTo(width * index / divisions, height);
+      context.moveTo(0, height * index / divisions);
+      context.lineTo(width, height * index / divisions);
+    }
+    context.stroke();
+    return;
+  }
+  const depth = Math.ceil(Math.log2(divisions * 2));
+  const cells = [[0, 0, width, height, 0, 1]];
+  const gutter = settings.gutter * unit;
+  while (cells.length) {
+    const [x, y, w, h, level, index] = cells.pop();
+    const tone = sample((x + w / 2) / width, (y + h / 2) / height);
+    const seed = noise(index, level, settings.seed);
+    const contrast = Math.hypot(tone.gx, tone.gy);
+    if (level < depth && w > 8 && h > 8 && (level < 3 || contrast * settings.adherence / 100 + seed < .87)) {
+      const split = clamp(.5 + (seed - .5) * settings.cellVariation / 150
+        + (tone.tone - .5) * settings.adherence / 175 + .13 * Math.sin(phase + index) * settings.gridMotion / 100, .24, .76);
+      if (w > h) cells.push([x, y, w * split, h, level + 1, index * 2], [x + w * split, y, w * (1 - split), h, level + 1, index * 2 + 1]);
+      else cells.push([x, y, w, h * split, level + 1, index * 2], [x, y + h * split, w, h * (1 - split), level + 1, index * 2 + 1]);
+      continue;
+    }
+    if (seed < settings.negative / 100 || w <= gutter || h <= gutter) continue;
+    if (settings.gridMode === "fragment") {
+      const sx = clamp(x / width + (seed - .5) * .15) * (analysis.width - 2);
+      const sy = y / height * (analysis.height - 2);
+      context.drawImage(analysisCanvas, sx, sy, w / width * analysis.width, h / height * analysis.height,
+        x + gutter / 2, y + gutter / 2, w - gutter, h - gutter);
+    }
+    context.strokeRect(x + gutter / 2, y + gutter / 2, w - gutter, h - gutter);
+    if (settings.gridMode === "data") {
+      context.font = Math.max(7, unit * 13) + "px monospace";
+      context.fillText(index.toString(16).toUpperCase(), x + gutter / 2 + 3, y + gutter / 2 + 11);
+    }
+  }
+}
+
+function drawCurtain(context, width, height, settings) {
+  const bands = Math.round(11 + settings.curtainDensity * 2.2);
+  const length = height * settings.extrusion / 100;
+  for (let band = 0; band < bands; band++) {
+    const x = (band + .5) / bands;
+    let best = 0, anchor = .5;
+    for (let row = 2; row < analysis.height - 1; row += 2) {
+      const y = row / analysis.height;
+      const point = sample(x, y);
+      const strength = Math.hypot(point.gx, point.gy);
+      if (strength > best) { best = strength; anchor = y; }
+    }
+    if (best <= .03 || !length) continue;
+    const y = anchor * height;
+    const half = settings.curtainDirection === "both" ? length / 2 : length;
+    const top = settings.curtainDirection === "down" ? y : y - half;
+    const bottom = settings.curtainDirection === "up" ? y : y + half;
+    const gradient = context.createLinearGradient(0, top, 0, bottom);
+    const tone = sourceSwatch(x, anchor);
+    gradient.addColorStop(0, settings.curtainDirection === "down" ? tone : "transparent");
+    if (settings.curtainDirection === "both") gradient.addColorStop(.5, tone);
+    gradient.addColorStop(1, settings.curtainDirection === "up" ? tone : "transparent");
+    context.fillStyle = gradient;
+    context.fillRect(band * width / bands, top, Math.ceil(width / bands), bottom - top);
+  }
+}
+
+function drawWindow(context, width, height, settings, region) {
+  for (let index = 0; index < settings.windowCount; index++) {
+    const shift = region?.native && settings.windowCount === 1 || settings.seed === 24 ? 0 : settings.windowOffset / 100;
+    const base = region?.x ?? .5;
+    const slot = (index + noise(index + 11, 3, settings.seed)) / settings.windowCount;
+    const center = base * (1 - shift) + slot * shift;
+    drawWindowSlice(context, width, height, settings, center, index === 0);
+  }
+}
+
+function drawWindowSlice(context, width, height, settings, center, backdrop) {
+  const windowWidth = width * settings.windowWidth / 100;
+  const left = clamp(center * width - windowWidth / 2, 0, width - windowWidth);
+  const unit = Math.min(width, height) / 1080;
+  if (backdrop && settings.windowBlur) {
+    context.save();
+    context.filter = "blur(" + settings.windowBlur * unit / 3 + "px)";
+    drawSource(context, width, height);
+    context.restore();
+  }
+  context.save();
+  context.beginPath();
+  context.rect(left, 0, windowWidth, height);
+  context.clip();
+  if (settings.windowMode === "source") drawSource(context, width, height);
+  else {
+    context.fillStyle = settings.shadow;
+    context.fillRect(left, 0, windowWidth, height);
+    context.fillStyle = settings.highlight;
+    const step = Math.max(2, (34 - settings.windowDetail * .28) * unit);
+    for (let y = 0; y < height; y += step) {
+      for (let x = left; x < left + windowWidth; x += step) {
+        const { tone } = sample(x / width, y / height);
+        if (settings.windowMode === "engrave") context.fillRect(x, y, step + .2, Math.max(.3, tone * step * .7));
+        else {
+          context.beginPath();
+          context.arc(x, y, tone * step * .55, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+    }
+  }
+  context.restore();
+  context.strokeRect(left + .5, .5, windowWidth - 1, height - 1);
+}
+
+function engrave(context, width, height, settings, phase, bands) {
+  const unit = Math.max(width, height) / 960;
+  const step = Math.max(3, 20 - settings.detail * .15) * unit;
+  const path = new Path2D();
+  for (let y = step / 2; y < height; y += step) {
+    for (let x = step / 2; x < width; x += step) {
+      let u = x, v = y;
+      const signal = sample(u / width, v / height);
+      if (Math.hypot(signal.gx, signal.gy) < .03 || signal.tone < .12) continue;
+      const length = 3 + Math.round((signal.tone + bands.high * .4) * (settings.detail / 12 + 3));
+      path.moveTo(u, v);
+      for (let index = 0; index < length; index++) {
+        const point = sample(u / width, v / height);
+        const angle = Math.atan2(point.gy, point.gx) + Math.PI / 2 + Math.sin(phase + y / height * 8) * .18;
+        u += Math.cos(angle) * step / 2;
+        v += Math.sin(angle) * step / 2;
+        path.lineTo(u, v);
+      }
+    }
+  }
+  context.globalAlpha = settings.opacity / 100;
+  context.lineWidth = settings.stroke * unit;
+  context.stroke(path);
+}
+
+function drawSurface(context, width, height, settings, phase, bands) {
+  const unit = Math.max(width, height) / 960;
+  const high = bands.high * settings.highDetail;
+  context.globalAlpha = clamp((settings.scanlines + high) / 355);
+  for (let y = 0; y < height; y += Math.max(2, 4 * unit)) context.fillRect(0, y, width, Math.max(.6, unit));
+  context.globalAlpha = clamp((settings.grain + high * .5) / 265);
+  for (let index = 0; index < 2200; index++) {
+    const x = noise(index, 1, settings.seed) * width;
+    const y = noise(index, 2, settings.seed + Math.floor(phase * 4)) * height;
+    context.fillRect(x, y, Math.max(.7, unit), Math.max(.7, unit));
+  }
+}
+
+function warpContours(context, width, height, settings, phase, bands) {
+  const mode = motionMode(settings, phase);
+  if (mode === "flow") return;
+  const scratch = contextFor(motionCanvas, width, height);
+  scratch.clearRect(0, 0, width, height);
+  scratch.drawImage(layerCanvas, 0, 0);
+  context.clearRect(0, 0, width, height);
+  const amount = settings.motionAmount / 100;
+  if (mode === "wave" || mode === "glitch") {
+    const stride = Math.max(2, Math.round(height / (mode === "wave" ? 120 : 30)));
+    for (let y = 0; y < height; y += stride) {
+      const signal = mode === "wave" ? Math.sin(phase + y / height * 16)
+        : noise(Math.floor(y / stride), 4, settings.seed + Math.floor(phase * 8)) - .5;
+      const dx = signal * width * amount * .04;
+      const slice = Math.min(stride, height - y);
+      context.drawImage(motionCanvas, 0, y, width, slice, dx, y, width, slice);
+    }
+    return;
+  }
+  if (mode === "scan") {
+    context.drawImage(motionCanvas, 0, 0);
+    const stripe = Math.max(1, Math.round(height * .14));
+    const y = Math.floor((Math.sin(phase) + 1) * (height - stripe) / 2);
+    context.globalAlpha = amount * .8;
+    context.drawImage(motionCanvas, 0, y, width, stripe, width * amount * .017, y, width, stripe);
+    context.globalAlpha = 1;
+    return;
+  }
+  const p = motionPoint({ x: .5, y: .5, angle: 0 }, settings, phase, .65, bands);
+  const scale = mode === "assemble" ? 1 + (1 - Math.sin(phase)) * amount * .13 : p.scale;
+  context.save();
+  context.translate(p.x * width, p.y * height);
+  if (mode === "orbit") context.rotate(Math.sin(phase) * amount * .16);
+  context.scale(scale, scale);
+  context.drawImage(motionCanvas, -width / 2, -height / 2);
+  context.restore();
+}
+
+function renderLayer(context, width, height, layer, state) {
+  const { id } = layer;
+  const { settings, phase, audio, bands, nodes, regions, face } = state;
+  context.fillStyle = settings.highlight;
+  context.strokeStyle = settings.highlight;
+  if (id === "grade" || id === "bayer") {
+    if (id === "grade" && settings.sourceColor === "original") return;
+    const next = { ...settings, bayer: id === "grade" ? "0" : settings.bayer };
+    const nextGradeKey = JSON.stringify([width, height, state.aspect, id, next.bayer, next.pitch, next.contrast,
+      next.shadow, next.mid, next.highlight, next.blend, next.mix, next.sourceColor, next.directionalGrade, next.gradientAngle]);
+    if (gradeKey !== nextGradeKey) {
+      const gradedContext = contextFor(graded, width, height);
+      drawSource(gradedContext, width, height);
+      grade(gradedContext, width, height, next);
+      gradeKey = nextGradeKey;
+    }
+    context.drawImage(graded, 0, 0);
+  } else if (id === "contours" && settings.method === "engraving") engrave(context, width, height, settings, phase, bands);
+  else if (["contours", "vectors", "edges", "hud"].includes(id)) {
+    drawEffects(context, width, height, {
+      ...settings, edges: id === "edges" ? settings.edges || 75 : 0,
+      opacity: id === "contours" ? settings.opacity : 0, density: id === "vectors" ? settings.density : 0,
+      shape: id === "vectors" ? settings.shape : "off", hud: id === "hud"
+    }, phase, audio);
+  } else if (id === "grid") drawGrid(context, width, height, settings, phase);
+  else if (id === "curtain") drawCurtain(context, width, height, settings);
+  else if (id === "window") drawWindow(context, width, height, settings, face || regions[0]);
+  else if (id === "print") drawPrint(context, width, height, settings, phase);
+  else if (id === "memory") drawMemory(context, width, height, settings, phase, nodes);
+  else if (id === "surface") drawSurface(context, width, height, settings, phase, bands);
+  else drawGeometry(id, context, width, height, settings, phase, bands, nodes, regions);
+}
+
+function render(message) {
+  if (message.bitmap) {
+    source?.close?.();
+    source = message.bitmap;
+    analysisKey = "";
+    gradeKey = "";
+  }
+  if (!source || message.study != null) {
+    source?.close?.();
+    source = terrain(message.study || 0);
+    analysisKey = "";
+    gradeKey = "";
+  }
+  if (message.reset) { hasHistory = false; previousField = null; }
+  const { width, height, settings, phase, audio } = message;
+  const key = message.aspect + "/" + settings.smooth;
+  if (analysisKey !== key) {
+    analysis = analyze(message.aspect, settings.smooth);
+    if (message.temporal && previousField?.length === analysis.field.length) {
+      analysis.motionDelta = Float32Array.from(analysis.field, (tone, index) => Math.abs(tone - previousField[index]));
+    }
+    previousField = message.temporal ? analysis.field : null;
+    analysisKey = key;
+  }
+  const canvas = message.kind === "png" ? new OffscreenCanvas(width, height) : preview;
+  const context = contextFor(canvas, width, height);
+  const { layers } = settings;
+  if (settings.personMode !== "off" || layers.some(layer => layer.id === "window" && layer.enabled)) trackNativeFace(message);
+  const face = !message.guide && faceCheckKey === [message.generation, message.aspect].join("/") ? nativeFaces[0] : null;
+  const bands = message.bands || { bass: 0, mid: 0, high: 0 };
+  const regions = (settings.subjectMode !== "off" || settings.personMode !== "off"
+    || layers.some(layer => layer.id === "window" && layer.enabled)) ? subjectRegions(settings, message.guide) : [];
+  const nodes = layers.some(layer => layer.enabled && ["nodes", "links", "motifs", "circles", "labels", "memory"].includes(layer.id))
+    ? edgeNodes(settings) : [];
+  const maskRequired = settings.subjectMode !== "off" || settings.personMode !== "off" && settings.faceField !== "off";
+  const sameHistorySize = history.width === width && history.height === height;
+  context.fillStyle = settings.shadow;
+  context.fillRect(0, 0, width, height);
+  if (settings.sourceOpacity > 0 || settings.subjectMode === "only") {
+    const buffer = contextFor(layerCanvas, width, height);
+    drawSource(buffer, width, height);
+    context.globalAlpha = settings.subjectMode === "only" ? 1 : settings.sourceOpacity / 100;
+    context.drawImage(layerCanvas, 0, 0);
+    context.globalAlpha = 1;
+  }
+  const diagnostic = message.kind === "preview" && message.edgeView;
+  const visible = layers.filter(layer => layer.enabled && layer.opacity > 0);
+  if (diagnostic) {
+    context.fillStyle = "#08090a";
+    context.fillRect(0, 0, width, height);
+    drawEffects(context, width, height, { ...settings, edges: 100, opacity: 0, density: 0, shape: "off", hud: false }, 0, 0);
+  } else {
+    const showMaterial = settings.subjectMode === "only" && settings.material !== "look";
+    for (const layer of visible) {
+      const id = layer.id;
+      if (id === "vectors" && settings.density === 0 && settings.shape === "off"
+        || id === "bayer" && settings.bayer === "0"
+        || id === "intersections" && !visible.some(item => item.id === "circles")) continue;
+      if (id === "trail") {
+        if (hasHistory && settings.trail > 0) {
+          context.globalAlpha = layer.opacity * settings.trail / 10000;
+          context.drawImage(history, 0, 0, width, height);
+          context.globalAlpha = 1;
+        }
+        continue;
+      }
+      if (showMaterial && id !== "hud") continue;
+      const buffer = contextFor(layerCanvas, width, height);
+      buffer.save();
+      buffer.clearRect(0, 0, width, height);
+      const contourPhase = settings.motion === "off" ? 0 : phase;
+      renderLayer(buffer, width, height, layer, { settings, phase: contourPhase, audio, bands, nodes, regions, face, aspect: message.aspect });
+      if (id === "contours" && settings.motion !== "off" && settings.motion !== "flow" && settings.motionAmount) {
+        warpContours(buffer, width, height, settings, phase, bands);
+      }
+      if (maskRequired && id !== "hud") applyGuideMask(buffer, width, height, settings, regions, face || regions[0]);
+      buffer.restore();
+      const isGeometry = !["grade", "bayer", "print", "memory", "hud", "window", "curtain"].includes(id);
+      context.globalAlpha = layer.opacity / 100 * (isGeometry ? settings.overlay / 100
+        : id === "grade" && settings.subjectMode !== "only" ? settings.sourceOpacity / 100 : 1);
+      context.globalCompositeOperation = id === "print" ? settings.printBlend : isGeometry ? settings.geometryBlend : "source-over";
+      context.drawImage(layerCanvas, 0, 0);
+      context.globalAlpha = 1;
+      context.globalCompositeOperation = "source-over";
+    }
+    if (showMaterial) {
+      const buffer = contextFor(layerCanvas, width, height);
+      buffer.clearRect(0, 0, width, height);
+      drawMaterial(buffer, width, height, settings, regions);
+      applyGuideMask(buffer, width, height, settings, regions, face || regions[0]);
+      context.drawImage(layerCanvas, 0, 0);
+    }
+    if (settings.annotations || (message.kind === "preview" && settings.debugFace)) {
+      context.save();
+      context.strokeStyle = settings.highlight;
+      context.fillStyle = settings.highlight;
+      context.font = "12px monospace";
+      for (const [index, region] of regions.entries()) {
+        context.strokeRect((region.x - region.width / 2) * width, (region.y - region.height / 2) * height,
+          region.width * width, region.height * height);
+        if (settings.annotations) context.fillText("Region " + (index + 1), (region.x - region.width / 2) * width + 4, (region.y - region.height / 2) * height + 15);
+        if (message.kind === "preview" && settings.debugFace) {
+          context.beginPath();
+          context.ellipse(region.x * width, region.y * height, region.width * width * .27, region.height * height * .2, 0, 0, Math.PI * 2);
+          context.stroke();
+        }
+      }
+      if (face && message.kind === "preview" && settings.debugFace) {
+        context.strokeRect((face.x - face.width / 2) * width, (face.y - face.height / 2) * height,
+          face.width * width, face.height * height);
+        for (const point of face.landmarks) context.fillRect(point.x * width - 1, point.y * height - 1, 3, 3);
+      }
+      context.restore();
+    }
+  }
+  if (message.signature) {
+    context.save();
+    const unit = Math.max(width, height) / 960;
+    context.font = 11 * unit + "px monospace";
+    context.textAlign = "right";
+    context.fillStyle = "#ececf2";
+    context.fillText("KINETIC", width - 16 * unit, height - 16 * unit);
+    context.restore();
+  }
+  if (!diagnostic && message.kind !== "png" && (!sameHistorySize || settings.trail > 0 || !hasHistory)) {
+    const memory = contextFor(history, width, height);
+    memory.drawImage(canvas, 0, 0);
+    hasHistory = true;
+  }
+  if (message.kind === "video") return { result: preview.transferToImageBitmap() };
+  if (message.kind === "png") {
+    return { blob: uncompressedPng(context.getImageData(0, 0, width, height)) };
+  }
+  if (message.kind === "gif-frame") {
+    return { frame: gifFrame(context.getImageData(0, 0, width, height)) };
+  }
+  const originalContext = contextFor(originalPreview, width, height);
+  drawSource(originalContext, width, height);
+  return { result: preview.transferToImageBitmap(), original: originalPreview.transferToImageBitmap() };
+}
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
+  for (let bit = 0; bit < 8; bit++) index = index & 1 ? 0xedb88320 ^ (index >>> 1) : index >>> 1;
+  return index;
+});
+
+function pngChunk(type, payload) {
+  const chunk = new Uint8Array(payload.length + 12);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, payload.length);
+  chunk.set(new TextEncoder().encode(type), 4);
+  chunk.set(payload, 8);
+  let crc = 0xffffffff;
+  for (let index = 4; index < chunk.length - 4; index++) {
+    crc = crcTable[(crc ^ chunk[index]) & 255] ^ (crc >>> 8);
+  }
+  view.setUint32(chunk.length - 4, crc ^ 0xffffffff);
+  return chunk;
+}
+
+function uncompressedPng({ data, width, height }) {
+  const header = new Uint8Array(13);
+  const headerView = new DataView(header.buffer);
+  headerView.setUint32(0, width);
+  headerView.setUint32(4, height);
+  header.set([8, 6], 8);
+  const stride = width * 4 + 1;
+  const scanlines = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y++) {
+    scanlines.set(data.subarray(y * width * 4, (y + 1) * width * 4), y * stride + 1);
+  }
+  const blocks = Math.ceil(scanlines.length / 65535);
+  const zlib = new Uint8Array(scanlines.length + blocks * 5 + 6);
+  zlib.set([0x78, 0x01]);
+  let position = 2;
+  let checksumA = 1;
+  let checksumB = 0;
+  for (let start = 0; start < scanlines.length; start += 65535) {
+    const length = Math.min(65535, scanlines.length - start);
+    const block = scanlines.subarray(start, start + length);
+    const inverse = length ^ 0xffff;
+    zlib.set([Number(start + length === scanlines.length), length & 255, length >> 8, inverse & 255, inverse >> 8], position);
+    zlib.set(block, position + 5);
+    position += length + 5;
+    for (const byte of block) {
+      checksumA = (checksumA + byte) % 65521;
+      checksumB = (checksumB + checksumA) % 65521;
+    }
+  }
+  new DataView(zlib.buffer).setUint32(position, (checksumB << 16) | checksumA);
+  return new Blob([
+    Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
+    pngChunk("IHDR", header), pngChunk("IDAT", zlib), pngChunk("IEND", new Uint8Array())
+  ], { type: "image/png" });
+}
+
+function gifFrame({ data, width, height }) {
+  const bytes = [];
+  let bits = 0;
+  let bitCount = 0;
+  function emit(code) {
+    bits |= code << bitCount;
+    bitCount += 9;
+    while (bitCount >= 8) {
+      bytes.push(bits & 255);
+      bits >>>= 8;
+      bitCount -= 8;
+    }
+  }
+  // Reset before the LZW dictionary requires a tenth bit.
+  const pixels = width * height;
+  for (let offset = 0; offset < pixels; offset += 220) {
+    emit(256);
+    for (let index = offset; index < Math.min(offset + 220, pixels); index++) {
+      const color = index * 4;
+      emit((data[color] & 224) | ((data[color + 1] & 224) >> 3) | (data[color + 2] >> 6));
+    }
+  }
+  emit(257);
+  if (bitCount) bytes.push(bits & 255);
+  const frame = [0x21, 0xf9, 4, 4, 8, 0, 0, 0, 0x2c, 0, 0, 0, 0,
+    width & 255, width >> 8, height & 255, height >> 8, 0, 8];
+  for (let offset = 0; offset < bytes.length; offset += 255) {
+    const block = bytes.slice(offset, offset + 255);
+    frame.push(block.length, ...block);
+  }
+  frame.push(0);
+  return Uint8Array.from(frame);
+}
+
+self.onmessage = ({ data }) => {
+  try {
+    const response = render(data);
+    const transfers = response.result ? [response.result, response.original].filter(Boolean) : response.frame ? [response.frame.buffer] : [];
+    self.postMessage({ id: data.id, ...response }, transfers);
+  } catch (error) {
+    self.postMessage({ id: data.id, error: error.message });
+  }
+};
+</script>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+const stage = byId("stage");
+const art = byId("art");
+const viewport = byId("viewport");
+const processed = byId("processed");
+const original = byId("original");
+const activity = byId("activity");
+const wipe = byId("wipe");
+const defaults = Object.freeze({
+  levels: 21, stroke: 1.15, smooth: 68, opacity: 83, speed: .45,
+  threshold: 28, edges: 0, density: 0, length: 13, curl: 25,
+  shape: "off", hud: true, bayer: "0", pitch: 3, contrast: 115, trail: 0,
+  shadow: "#131428", mid: "#5c55a1", highlight: "#f5e1b4",
+  blend: "source-over", mix: 8, sourceColor: "hybrid", sourceOpacity: 100, geometryBlend: "source-over",
+  overlay: 100, scanlines: 15, grain: 16, method: "topo", detail: 55,
+  nodes: 42, pointRadius: 1, minShape: 2, maxShape: 20, featureSize: 70, variation: 35,
+  hierarchy: 45, shapeStroke: .85, geometryShape: "bracket", linkMode: "edge", distance: 72,
+  confidence: 21, linkWidth: .75, seed: 24, chainCount: 6, chainAngle: 32, baseRadius: 86, chainRatio: .83,
+  directionalGrade: false, gradientAngle: 0, windowCount: 1, windowOffset: 17, gridMode: "measure", gridCount: 10, cellVariation: 40, adherence: 55, gutter: 6, negative: 40, gridMotion: 15,
+  curtainDirection: "down", curtainDensity: 55, extrusion: 55,
+  windowMode: "halftone", windowWidth: 36, windowBlur: 18, windowDetail: 50,
+  printAlgorithm: "atkinson", printPitch: 6, printThreshold: 50, printContrast: 105, preserve: 45,
+  printPalette: "cobalt", printInvert: false, printBlend: "source-over", printMotion: 0,
+  memoryMode: "archive", memoryPitch: 9, binaryCut: 48, feedback: 35, windows: 4, entropy: 0, memoryPalette: "cyan",
+  subjectMode: "off", subjectStrength: 78, subjectConfidence: 45, subjectCount: "1",
+  material: "look", fragment: 23, annotations: false,
+  personMode: "off", fit: 50, faceField: "off", protection: 112, spread: 12, debugFace: false,
+  rhythm: true, includeAudio: false, bpm: 120, offset: 0, audioTiming: 0, sync: 70, bass: 55, midLink: 55, highDetail: 45,
+  motion: "flow", motionSpeed: 100, motionAmount: 60, freeze: false
+});
+const layerCatalog = [
+  ["grade", "Gradient map", "Color", "Gradient map", true, 100],
+  ["bayer", "Ordered Bayer", "Dither", "Ordered Bayer dithering", false, 100],
+  ["edges", "Sobel edges", "Contour", "Sobel edge map", false, 75],
+  ["contours", "Source contours", "Contour", "Topographic contours", true, 100],
+  ["vectors", "Vector flow & matrix", "Field", "Vector flow", true, 100],
+  ["nodes", "Geometry nodes", "Field", "Geometry nodes", false, 85],
+  ["links", "Edge link graph", "Field", "Edge link graph", false, 70],
+  ["motifs", "Anchor motifs", "Field", "Geometry nodes", false, 72],
+  ["circles", "Circle chain", "Field", "Geometry chain", false, 80],
+  ["intersections", "Chain intersections", "Field", "Geometry chain", true, 90],
+  ["labels", "Node labels", "Field", "Geometry nodes", false, 75],
+  ["grid", "Grid system", "Field", "Grid system", false, 60],
+  ["curtain", "Spectral curtain", "Field", "Spectral curtain", false, 78],
+  ["window", "Portrait window", "Field", "Portrait window", false, 85],
+  ["print", "Dither print", "Dither", "Dither print", false, 85],
+  ["memory", "Pixel memory", "Dither", "Pixel memory", false, 75],
+  ["surface", "Scanline & grain", "Color", "Surface", false, 70],
+  ["hud", "Artwork frame", "Field", "Shape matrix", true, 100],
+  ["trail", "Motion trail", "Dither", "Motion trail", false, 100]
+];
+const defaultLayers = () => layerCatalog.map(([id, title, tab, section, enabled, opacity]) => ({ id, enabled, opacity }));
+const palettes = {
+  "Ultraviolet": ["#131428", "#5c55a1", "#f5e1b4"],
+  "Silver nitrate": ["#101215", "#676f7b", "#f4f5ee"],
+  "Copperplate": ["#221014", "#9d5240", "#ffdeb7"],
+  "Glacier": ["#071d27", "#287a91", "#cff8ec"],
+  "Lichen": ["#141b17", "#687743", "#f1e8ac"],
+  "Infrared": ["#1f1025", "#a33f70", "#ffcb8f"]
+};
+const slider = (key, name, min, max, step, unit = "") => ({ key, name, min, max, step, unit, type: "range" });
+const choice = (key, name, options) => ({ key, name, options, type: "select" });
+const toggle = (key, name) => ({ key, name, type: "checkbox" });
+const color = (key, name) => ({ key, name, type: "color" });
+const blendModes = { "source-over": "Normal", screen: "Screen", lighten: "Lighten", multiply: "Multiply",
+  darken: "Darken", overlay: "Overlay", "soft-light": "Soft light", "hard-light": "Hard light",
+  "color-dodge": "Color dodge", "color-burn": "Color burn", difference: "Difference", exclusion: "Exclusion", luminosity: "Luminosity" };
+const percent = (key, label, low = 0, high = 100) => slider(key, label, low, high, 1, "%");
+const pixels = (key, label, min, max, step = 1) => slider(key, label, min, max, step, " px");
+const modules = {
+  Contour: [
+    ["Topographic contours", choice("method", "Drawing method", { topo: "Topographic", engraving: "Flow engraving" }), percent("detail", "Line detail"), slider("levels", "Levels", 4, 32, 1), slider("stroke", "Stroke width", .25, 5, .05, " px"),
+      slider("smooth", "Smoothness", 0, 100, 1, "%"), slider("opacity", "Opacity", 0, 100, 1, "%"),
+      slider("speed", "Flow speed", 0, 3, .05, "×")],
+    ["Sobel edge map", slider("threshold", "Threshold", 1, 100, 1), slider("edges", "Intensity", 0, 100, 1, "%")],
+    ["Subject composition", choice("subjectMode", "Composition", { off: "Off", emphasize: "Emphasize", protect: "Protect", only: "Region only" }),
+      choice("subjectCount", "Regions", { 1: "Largest", 2: "Two", 3: "Three" }),
+      choice("material", "Region material", { look: "Current look", refraction: "Refraction", pixels: "Pixel blocks" }),
+      pixels("fragment", "Fragment size", 6, 80), percent("subjectStrength", "Strength"),
+      percent("subjectConfidence", "Region threshold", 20, 85), toggle("annotations", "Region annotations")],
+    ["Person guides", choice("personMode", "Guide", { off: "Off", silhouette: "Region silhouette", pose: "Proportion rig", face: "Face guide", full: "Combined guides" }),
+      percent("fit", "Fit strength"), choice("faceField", "Face region", { off: "Off", reduce: "Reduce effects", exclude: "Protect" }),
+      percent("protection", "Protection area", 100, 135), slider("spread", "Topology spread", 0, 28, 1),
+      toggle("debugFace", "Preview guide overlay")]
+  ],
+  Field: [
+    ["Vector flow", slider("density", "Density", 0, 100, 1, "%"), slider("length", "Length", 2, 38, 1, " px"),
+      slider("curl", "Curl", 0, 100, 1, "%")],
+    ["Shape matrix", choice("shape", "Pattern", { off: "Off", dots: "Halftone dots", cross: "Crosshairs +", nodes: "Node constellation" }),
+      toggle("hud", "Technical framing HUD")],
+    ["Geometry nodes", percent("nodes", "Node density"), pixels("pointRadius", "Point radius", .4, 4, .1),
+      choice("geometryShape", "Mark", { circle: "Circle", square: "Square", diamond: "Diamond", cross: "Cross", bracket: "Bracket", mixed: "Mixed" }),
+      pixels("minShape", "Minimum size", 1, 40), pixels("maxShape", "Maximum size", 2, 120),
+      percent("featureSize", "Feature size"), percent("variation", "Seed variation"), percent("hierarchy", "Size hierarchy"),
+      pixels("shapeStroke", "Shape stroke", .25, 3, .05)],
+    ["Edge link graph", choice("linkMode", "Connections", { proximity: "Proximity", delaunay: "Delaunay", edge: "Edge chain",
+      radial: "Radial", orthogonal: "Orthogonal", hybrid: "Hybrid" }), pixels("distance", "Maximum distance", 18, 160),
+      percent("confidence", "Line confidence", 0, 70), pixels("linkWidth", "Line weight", .2, 2.5, .05)],
+    ["Geometry chain", slider("chainCount", "Circle count", 3, 15, 1), slider("chainAngle", "Chain angle", 0, 180, 1, "°"),
+      pixels("baseRadius", "Base radius", 36, 320), slider("chainRatio", "Size ratio", .55, 1.08, .01, "×")],
+    ["Grid system", choice("gridMode", "Program", { measure: "Drafting", editorial: "Editorial", fragment: "Fragment", data: "Data", kaleidoscope: "Kaleidoscope", tile: "Grid tile" }),
+      slider("gridCount", "Module count", 4, 28, 1), percent("cellVariation", "Cell variation"), percent("adherence", "Source adherence"),
+      pixels("gutter", "Gutter at 1080", 0, 20), percent("negative", "Negative space"), percent("gridMotion", "Grid motion")],
+    ["Spectral curtain", choice("curtainDirection", "Direction", { down: "Down", up: "Up", both: "Both" }),
+      percent("curtainDensity", "Curtain density"), percent("extrusion", "Extrusion length")],
+    ["Portrait window", choice("windowMode", "Treatment", { halftone: "Halftone", engrave: "Engrave", source: "Source" }),
+      percent("windowWidth", "Window width", 10, 70), slider("windowCount", "Window count", 1, 5, 1),
+      percent("windowOffset", "Window offset"), percent("windowBlur", "Backdrop blur"), percent("windowDetail", "Dot / line detail")],
+    ["Motion programs", choice("motion", "Geometry motion", { off: "Off", flow: "Contour flow", pulse: "Signal pulse", scan: "Scan sweep",
+      parallax: "Parallax", assemble: "Assemble", orbit: "Orbit", wave: "Edge wave", glitch: "Glitch slice", auto: "Auto sequence" }),
+      percent("motionSpeed", "Motion speed / temporal gain", 0, 250), percent("motionAmount", "Motion amount"),
+      slider("seed", "Structure seed", 0, 4294967295, 1), toggle("freeze", "Freeze still frame")]
+  ],
+  Dither: [
+    ["Ordered Bayer dithering", choice("bayer", "Matrix", { 0: "Off", 4: "4 × 4", 8: "8 × 8" }),
+      slider("pitch", "Pixel scale", 1, 14, 1, " px"), slider("contrast", "Contrast", 25, 220, 1, "%")],
+    ["Dither print", choice("printAlgorithm", "Algorithm", { atkinson: "Atkinson", floyd: "Floyd–Steinberg", bayer4: "Bayer 4 × 4", bayer8: "Bayer 8 × 8", blue: "Blue noise" }),
+      pixels("printPitch", "Grain pitch at 1080", 1, 32), percent("printThreshold", "Threshold"), percent("printContrast", "Contrast", 25, 220),
+      percent("preserve", "Edge preserve"), choice("printPalette", "Ink & paper", { cobalt: "Cobalt paper", electric: "Electric cobalt",
+        cyan: "Cyan print", forest: "Forest ink", red: "Signal red", mono: "Mono press", custom: "Gradient ink & paper" }),
+      toggle("printInvert", "Invert print"), choice("printBlend", "Print blend", blendModes), percent("printMotion", "Dither motion")],
+    ["Pixel memory", choice("memoryMode", "Memory program", { archive: "Archive field", echo: "Horizontal echo", glyph: "Glyph cloud" }),
+      pixels("memoryPitch", "Cell pitch at 1080", 3, 48), percent("binaryCut", "Binary cut"), percent("feedback", "Horizontal feedback"),
+      slider("windows", "Memory windows", 0, 10, 1), percent("entropy", "Entropy motion"),
+      choice("memoryPalette", "Memory palette", { cobalt: "Cobalt memory", cyan: "Archive cyan", signal: "Signal paper", mono: "Mono record" })],
+    ["Motion trail", slider("trail", "Feedback from previous frames", 0, 95, 1, "%")]
+  ],
+  Color: [
+    ["Gradient map", color("shadow", "Shadow"), color("mid", "Midtone"), color("highlight", "Highlight"),
+      toggle("directionalGrade", "Directional gradient"), slider("gradientAngle", "Gradient angle", 0, 360, 1, "°")],
+    ["Compositing", choice("sourceColor", "Source color", { original: "Original", hybrid: "Hybrid", duotone: "Duotone" }),
+      choice("blend", "Grade blend", blendModes), choice("geometryBlend", "Geometry blend", blendModes), percent("mix", "Original mix")],
+    ["Surface", percent("sourceOpacity", "Source opacity"), percent("overlay", "Overlay opacity"), percent("scanlines", "Scanline field"), percent("grain", "Grain")],
+    ["Audio reactive", toggle("rhythm", "Rhythm sync"), toggle("includeAudio", "Include track in video"),
+      slider("bpm", "BPM", 65, 180, 1), slider("offset", "Beat offset", -1000, 1000, 1, " ms"),
+      slider("audioTiming", "Track timing", -10, 10, .05, " s"), percent("sync", "Sync strength"),
+      percent("bass", "Bass → scale"), percent("midLink", "Mid → links"), percent("highDetail", "High → detail")]
+  ],
+  Export: []
+};
+const definitions = Object.values(modules).flatMap(groups => groups.flatMap(group => group.slice(1)));
+let settings = { ...defaults, layers: defaultLayers() };
+let lastArchetype = -1;
+const archetypeDeck = [];
+const rolledSeeds = new Set();
+const looks = {
+  "Terrain study": {},
+  "Copper relief": { method: "engraving", detail: 70, tone: "Copperplate", use: ["surface", "curtain"] },
+  "Inkwell": { printAlgorithm: "atkinson", printPalette: "mono", opacity: 32, use: ["print", "surface"] },
+  "Archive fragments": { gridMode: "fragment", memoryMode: "echo", tone: "Glacier", use: ["grid", "memory"] },
+  "Signal lattice": { linkMode: "delaunay", geometryShape: "diamond", use: ["nodes", "links", "labels"] },
+  "Orbital map": { motion: "orbit", chainCount: 10, tone: "Infrared", use: ["circles", "motifs", "grid"] }
+};
+let layerView = false;
+let edgeView = false;
+let exportProfile = "standard";
+let regionGuide = null;
+let pendingStudy = null;
+let studyIndex = 0;
+let ratioAutomatic = false;
+let audioBands = { bass: 0, mid: 0, high: 0 };
+let exportSnapshot = null;
+const undoStack = [];
+const redoStack = [];
+
+function commitEdit() {
+  undoStack.push(structuredClone(settings));
+  if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0;
+}
+function refreshInspector() {
+  if (layerView) showLayers();
+  else selectTab(activeTab);
+}
+function undoEdit(redo = false) {
+  if (exportKind) return;
+  const from = redo ? redoStack : undoStack;
+  const to = redo ? undoStack : redoStack;
+  if (!from.length) { setStatus(redo ? "No edit to redo" : "No edit to undo"); return; }
+  to.push(structuredClone(settings));
+  settings = from.pop();
+  refreshInspector();
+  invalidate(true);
+  setStatus(redo ? "Edit restored" : "Edit undone");
+}
+function setLayer(id, enabled) {
+  const layer = settings.layers.find(item => item.id === id);
+  if (layer) layer.enabled = enabled;
+}
+function applyLook(name) {
+  commitEdit();
+  const { use, tone, ...parameters } = looks[name];
+  settings = { ...defaults, ...parameters, freeze: settings.freeze, layers: defaultLayers() };
+  if (tone) applyPalette(palettes[tone]);
+  for (const id of use || []) setLayer(id, true);
+  refreshInspector();
+  invalidate(true);
+  setStatus(name + " applied");
+}
+let activeTab = "Contour";
+let ratio = "16:9";
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let reveal = 29;
+let media = null;
+let webcamStream = null;
+let mediaUrl = "";
+let sourceWidth = 1920;
+let sourceHeight = 1080;
+let phase = 0;
+let microphone = null;
+let microphonePending = false;
+let audioLevel = 0;
+let pendingBitmap = null;
+let revision = 0;
+let generation = 0;
+let resetMemory = true;
+let dirty = true;
+let previewBusy = false;
+let exportKind = "";
+let sourceRequest = 0;
+let exportProgress = 0;
+let duration = 4;
+let recordingFormat = "auto";
+let sequence = 0;
+const pending = new Map();
+const workerUrl = URL.createObjectURL(new Blob([byId("worker-code").textContent], { type: "text/javascript" }));
+const worker = new Worker(workerUrl);
+URL.revokeObjectURL(workerUrl);
+
+function setStatus(message) {
+  activity.textContent = message;
+}
+
+worker.onmessage = ({ data }) => {
+  if (data.type === "guides-ready") { invalidate(); return; }
+  const request = pending.get(data.id);
+  if (!request) return;
+  pending.delete(data.id);
+  if (data.error) request.reject(new Error(data.error));
+  else request.resolve(data);
+};
+worker.onerror = event => {
+  const error = new Error(event.message || "Canvas worker unavailable.");
+  for (const request of pending.values()) request.reject(error);
+  pending.clear();
+  setStatus(error.message);
+};
+
+function requestWorker(kind, dimensions, time = phase, audio = audioLevel, snapshot = settings, output = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++sequence;
+    const bitmap = pendingBitmap;
+    const study = pendingStudy;
+    pendingBitmap = null;
+    pendingStudy = null;
+    const request = {
+      id, kind, ...dimensions, aspect: output.aspect || aspectRatio(), signature: output.signature, settings: snapshot,
+      phase: time, audio, bands: audioBands, bitmap, study, guide: regionGuide, generation,
+      edgeView: edgeView && !exportKind, temporal: Boolean(media), reset: resetMemory
+    };
+    resetMemory = false;
+    pending.set(id, { resolve, reject });
+    try {
+      worker.postMessage(request, bitmap ? [bitmap] : []);
+    } catch (error) {
+      pending.delete(id);
+      bitmap?.close();
+      reject(error);
+    }
+  });
+}
+
+function aspectRatio() {
+  const [width, height] = ratio.split(":").map(Number);
+  return width / height;
+}
+
+function dimensions(limit = Infinity, even = false) {
+  const [horizontal, vertical] = ratio.split(":").map(Number);
+  const scale = Math.min(sourceWidth / horizontal, sourceHeight / vertical, limit / Math.max(horizontal, vertical));
+  const calculate = value => even ? Math.max(2, Math.floor(value / 2) * 2) : Math.max(1, Math.round(value));
+  return { width: calculate(horizontal * scale), height: calculate(vertical * scale) };
+}
+
+function layoutCanvas() {
+  const aspect = aspectRatio();
+  const width = Math.floor(Math.min(viewport.clientWidth - 18, (viewport.clientHeight - 16) * aspect, 1280));
+  art.style.width = Math.max(1, width) + "px";
+  art.style.height = Math.max(1, Math.floor(width / aspect)) + "px";
+  const full = dimensions();
+  byId("resolution").textContent = full.width + " × " + full.height + "  /  " + ratio;
+}
+
+new ResizeObserver(layoutCanvas).observe(viewport);
+layoutCanvas();
+
+function setWipe(value) {
+  reveal = Math.max(0, Math.min(100, Math.round(value)));
+  art.style.setProperty("--wipe", reveal + "%");
+  wipe.setAttribute("aria-valuenow", reveal);
+  wipe.setAttribute("aria-valuetext", reveal + "% original");
+}
+
+function dragWipe(event) {
+  const bounds = art.getBoundingClientRect();
+  setWipe((event.clientX - bounds.left) / bounds.width * 100);
+}
+wipe.addEventListener("pointerdown", event => {
+  wipe.setPointerCapture(event.pointerId);
+  dragWipe(event);
+});
+wipe.addEventListener("pointermove", event => {
+  if (wipe.hasPointerCapture(event.pointerId)) dragWipe(event);
+});
+wipe.addEventListener("keydown", event => {
+  const values = { ArrowLeft: reveal - 2, ArrowRight: reveal + 2, ArrowDown: reveal - 2,
+    ArrowUp: reveal + 2, Home: 0, End: 100 };
+  if (Object.hasOwn(values, event.key)) {
+    event.preventDefault();
+    setWipe(values[event.key]);
+  }
+});
+
+function invalidate(reset = false) {
+  revision++;
+  resetMemory ||= reset;
+  dirty = true;
+}
+
+function showBitmap(canvas, bitmap) {
+  if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+  }
+  canvas.getContext("2d").drawImage(bitmap, 0, 0);
+  bitmap.close();
+}
+
+let lastTime = 0;
+let lastFrame = -100;
+let previewBudget = 16;
+let lastMediaTime = -1;
+let firstFrame = true;
+function animate(time) {
+  requestAnimationFrame(animate);
+  const elapsed = Math.min(50, time - (lastTime || time)) / 1000;
+  lastTime = time;
+  if (microphone && playing && (!settings.freeze || media)) {
+    microphone.analyser.getByteFrequencyData(microphone.bins);
+    const lowBins = microphone.bins.subarray(1, 24);
+    const energy = lowBins.reduce((sum, value) => sum + value, 0) / (lowBins.length * 255);
+    audioLevel += (energy - audioLevel) * .24;
+  }
+  updateTrackMeter();
+  updateTransport();
+  if (playing && (!settings.freeze || media)) {
+    const baseSpeed = settings.motion === "flow" || settings.motion === "off" ? settings.speed : .65;
+    phase = (phase + elapsed * (baseSpeed + audioLevel * 2) * settings.motionSpeed / 50) % (2 * Math.PI);
+  }
+  if (previewBusy || exportKind === "gif" || exportKind === "video" || time - lastFrame < previewBudget) return;
+  if (!dirty && !(playing && (media || !settings.freeze && (settings.speed || settings.motion !== "flow" && settings.motion !== "off" || microphone || track)))) return;
+  previewBusy = true;
+  lastFrame = time;
+  const started = performance.now();
+  const requestedRevision = revision;
+  const requestedGeneration = generation;
+  (async () => {
+    if (media?.readyState >= 2 && media.currentTime !== lastMediaTime && !pendingBitmap) {
+      const video = media;
+      const frame = await createImageBitmap(video);
+      if (video === media && requestedGeneration === generation && !pendingBitmap) {
+        pendingBitmap = frame;
+        lastMediaTime = video.currentTime;
+      } else frame.close();
+    }
+    if (requestedGeneration !== generation || exportKind === "gif" || exportKind === "video") return;
+    const result = await requestWorker("preview", dimensions(960, true), phase, audioLevel, exportSnapshot || settings);
+    if (requestedGeneration === generation) {
+      showBitmap(processed, result.result);
+      showBitmap(original, result.original);
+    } else {
+      result.result.close();
+      result.original.close();
+    }
+    dirty = revision !== requestedRevision;
+    if (firstFrame) {
+      firstFrame = false;
+      if (!media && !generation) setStatus("Drop a photo or video onto the stage");
+    }
+  })().catch(error => {
+    dirty = false;
+    playing = false;
+    updatePlayButton();
+    setStatus(error.message);
+  }).finally(() => {
+    previewBusy = false;
+    previewBudget = Math.max(16, Math.min(66, (performance.now() - started) * 1.05));
+  });
+}
+requestAnimationFrame(animate);
+
+function updatePlayButton() {
+  byId("play").textContent = playing ? "Pause" : "Play";
+  byId("play").setAttribute("aria-pressed", playing);
+}
+updatePlayButton();
+byId("play").onclick = async () => {
+  playing = !playing;
+  updatePlayButton();
+  if (media) {
+    if (playing) {
+      try { await media.play(); }
+      catch (error) {
+        playing = false;
+        updatePlayButton();
+        setStatus(error.message);
+      }
+    } else media.pause();
+  }
+  if (track) {
+    if (playing) await playTrack().catch(error => setStatus(error.message));
+    else track.element.pause();
+  }
+  invalidate();
+};
+function selectRatio(value) {
+  ratio = value;
+  for (const option of document.querySelectorAll("[data-ratio]")) {
+    option.setAttribute("aria-pressed", option.dataset.ratio === ratio);
+  }
+  layoutCanvas();
+  invalidate(true);
+}
+function inferRatio() {
+  const current = sourceWidth / sourceHeight;
+  const formats = { "9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1, "16:9": 16 / 9 };
+  const nearest = Object.keys(formats).sort((a, b) => Math.abs(Math.log(formats[a] / current)) - Math.abs(Math.log(formats[b] / current)))[0];
+  selectRatio(nearest);
+}
+for (const button of document.querySelectorAll("[data-ratio]")) {
+  button.onclick = () => {
+    if (exportKind) return;
+    ratioAutomatic = false;
+    selectRatio(button.dataset.ratio);
+  };
+}
+
+function stopMedia() {
+  media?.pause();
+  if (media) {
+    media.srcObject = null;
+    media.removeAttribute("src");
+    media.load();
+  }
+  webcamStream?.getTracks().forEach(track => track.stop());
+  if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+  mediaUrl = "";
+  webcamStream = null;
+  media = null;
+  byId("webcam").setAttribute("aria-pressed", false);
+}
+
+function adoptSource(bitmap, label) {
+  pendingBitmap?.close();
+  pendingBitmap = bitmap;
+  sourceWidth = bitmap.width;
+  sourceHeight = bitmap.height;
+  pendingStudy = null;
+  regionGuide = null;
+  generation++;
+  if (ratioAutomatic) inferRatio();
+  lastMediaTime = -1;
+  byId("source-name").textContent = label;
+  layoutCanvas();
+  invalidate(true);
+  setStatus(label === "Webcam" ? "Camera active" : "Source loaded");
+}
+
+function createVideo() {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.loop = true;
+  video.preload = "auto";
+  return video;
+}
+
+async function loadMedia(file) {
+  if (!file || exportKind) return;
+  const token = ++sourceRequest;
+  const isVideo = /\.(mp4|mov|webm)$/i.test(file.name);
+  let url = "";
+  let nextVideo;
+  try {
+    const maxBytes = (isVideo ? 100 : 32) * 1024 * 1024;
+    if (!file.size || file.size > maxBytes) throw new Error(isVideo ? "Choose a video smaller than 100 MB." : "Choose an image smaller than 32 MB.");
+    setStatus("Reading " + file.name);
+    if (isVideo) {
+      nextVideo = createVideo();
+      url = URL.createObjectURL(file);
+      nextVideo.src = url;
+      await nextVideo.play();
+      if (nextVideo.duration > 300 || Math.max(nextVideo.videoWidth, nextVideo.videoHeight) > 4096) {
+        throw new Error("Choose a video up to 4K and five minutes long.");
+      }
+    } else if (!/\.(jpe?g|png|webp)$/i.test(file.name)) {
+      throw new Error("Choose a JPG, PNG, WebP, MP4, MOV or WebM file.");
+    }
+    const bitmap = await createImageBitmap(nextVideo || file);
+    if (bitmap.width * bitmap.height > 50000000 || Math.max(bitmap.width, bitmap.height) > 10000) {
+      bitmap.close();
+      throw new Error("Choose an image up to 50 megapixels and 10,000 pixels on its longest side.");
+    }
+    if (token !== sourceRequest || exportKind) {
+      bitmap.close();
+      return;
+    }
+    stopMedia();
+    media = nextVideo || null;
+    mediaUrl = url;
+    url = "";
+    if (!playing) media?.pause();
+    adoptSource(bitmap, file.name);
+  } catch (error) {
+    if (token === sourceRequest) setStatus(error.message || "Cannot open this media.");
+  } finally {
+    if (url) {
+      nextVideo.pause();
+      nextVideo.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+byId("upload").onclick = () => byId("media-file").click();
+byId("media-file").onchange = event => {
+  loadMedia(event.target.files[0]);
+  event.target.value = "";
+};
+stage.addEventListener("dragover", event => {
+  if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+  event.preventDefault();
+  stage.classList.add("dragging");
+});
+stage.addEventListener("dragleave", event => {
+  if (!stage.contains(event.relatedTarget)) stage.classList.remove("dragging");
+});
+document.addEventListener("dragover", event => {
+  if (Array.from(event.dataTransfer.types).includes("Files")) event.preventDefault();
+});
+document.addEventListener("drop", event => {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  stage.classList.remove("dragging");
+  const file = event.dataTransfer.files[0];
+  if (stage.contains(event.target) && (file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name))) {
+    loadTrack(file);
+  } else if (stage.contains(event.target)) loadMedia(file);
+});
+
+byId("webcam").onclick = async () => {
+  if (exportKind) return;
+  const token = ++sourceRequest;
+  const button = byId("webcam");
+  if (webcamStream) {
+    stopMedia();
+    setStatus("Camera stopped · last frame held");
+    return;
+  }
+  button.disabled = true;
+  let stream;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS or localhost.");
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    const video = createVideo();
+    video.srcObject = stream;
+    await video.play();
+    const bitmap = await createImageBitmap(video);
+    if (token !== sourceRequest || exportKind) {
+      bitmap.close();
+      return;
+    }
+    stopMedia();
+    webcamStream = stream;
+    stream = null;
+    media = video;
+    if (!playing) video.pause();
+    button.setAttribute("aria-pressed", true);
+    adoptSource(bitmap, "Webcam");
+  } catch (error) {
+    if (token === sourceRequest) setStatus(error.message || "Camera unavailable.");
+  } finally {
+    stream?.getTracks().forEach(track => track.stop());
+    button.disabled = false;
+  }
+};
+
+
+const tabs = byId("tabs");
+const controls = byId("controls");
+for (const name of Object.keys(modules)) {
+  const tab = document.createElement("button");
+  tab.textContent = name;
+  tab.id = "tab-" + name;
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-controls", "controls");
+  tab.onclick = () => selectTab(name);
+  tabs.append(tab);
+}
+tabs.onkeydown = event => {
+  const names = Object.keys(modules);
+  const index = names.indexOf(activeTab);
+  const positions = { ArrowLeft: (index + 4) % 5, ArrowRight: (index + 1) % 5, Home: 0, End: 4 };
+  if (!Object.hasOwn(positions, event.key)) return;
+  event.preventDefault();
+  const name = names[positions[event.key]];
+  selectTab(name);
+  byId("tab-" + name).focus();
+};
+
+function group(title) {
+  const collapsible = !layerView && activeTab !== "Export";
+  const element = document.createElement(collapsible ? "details" : "section");
+  element.className = "group";
+  element.dataset.section = title;
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  if (collapsible) {
+    const summary = document.createElement("summary");
+    summary.append(heading);
+    element.append(summary);
+    element.open = controls.children.length < 2;
+  } else element.append(heading);
+  controls.append(element);
+  return element;
+}
+
+function action(parent, text, handler) {
+  const button = document.createElement("button");
+  button.textContent = text;
+  button.onclick = handler;
+  parent.append(button);
+  return button;
+}
+
+function optionList(items, value) {
+  const select = document.createElement("select");
+  for (const [key, label] of Object.entries(items)) select.add(new Option(label, key));
+  select.value = value;
+  return select;
+}
+
+function addControl(parent, definition) {
+  const { key, name, type, min, max, step, unit, options } = definition;
+  const label = document.createElement("label");
+  label.className = type === "range" ? "control" : "control inline";
+  const input = options ? optionList(options, settings[key]) : document.createElement("input");
+  const caption = document.createElement("span");
+  caption.textContent = name;
+  if (!options) {
+    input.type = type;
+    if (type === "checkbox") input.checked = settings[key];
+    else input.value = settings[key];
+  }
+  let number;
+  let sliderEditing = false;
+  const updateRange = value => {
+    number.value = value;
+    input.style.setProperty("--fill", (Number(value) - min) / (max - min) * 100 + "%");
+  };
+  const update = value => {
+    settings[key] = value;
+    for (const [field, id] of [["edges", "edges"], ["bayer", "bayer"], ["trail", "trail"], ["hud", "hud"]]) {
+      if (key === field) setLayer(id, Boolean(value) && value !== "0");
+    }
+    invalidate(key === "trail" && !value);
+  };
+  if (type === "range") {
+    input.min = min;
+    input.max = max;
+    input.step = step;
+    input.value = settings[key];
+    caption.className = "readout";
+    number = document.createElement("input");
+    number.type = "number";
+    number.className = "number-entry";
+    number.min = min;
+    number.max = max;
+    number.step = step;
+    number.setAttribute("aria-label", name + " value" + (unit ? " (" + unit.trim() + ")" : ""));
+    updateRange(input.value);
+    number.onchange = () => {
+      if (exportKind) return;
+      if (!Number.isFinite(number.valueAsNumber)) { updateRange(input.value); return; }
+      commitEdit();
+      input.value = number.value;
+      updateRange(input.value);
+      update(Number(input.value));
+    };
+    number.onkeydown = event => {
+      if (event.key === "Enter") number.blur();
+      if (event.key === "Escape") { updateRange(input.value); number.blur(); }
+    };
+    label.htmlFor = "setting-" + key;
+    caption.append(number);
+  }
+  input.id = "setting-" + key;
+  input.setAttribute("aria-label", name + (unit ? " (" + unit.trim() + ")" : ""));
+  label.append(caption, input);
+  parent.append(label);
+  input.oninput = () => {
+    if (exportKind) return;
+    if (!sliderEditing) commitEdit();
+    if (type === "range") { sliderEditing = true; updateRange(input.value); }
+    update(type === "range" ? Number(input.value) : type === "checkbox" ? input.checked : input.value);
+    if (key === "audioTiming") locateTrack();
+  };
+  input.onchange = () => { sliderEditing = false; };
+}
+
+function selectTab(name) {
+  activeTab = name;
+  layerView = false;
+  byId("layers").setAttribute("aria-pressed", false);
+  controls.setAttribute("role", "tabpanel");
+  for (const tab of tabs.children) {
+    const selected = tab.id === "tab-" + name;
+    tab.setAttribute("aria-selected", selected);
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  controls.setAttribute("aria-labelledby", "tab-" + name);
+  controls.replaceChildren();
+  controls.scrollTop = 0;
+  if (name === "Export") {
+    buildExportTab();
+    return;
+  }
+  for (const [title, ...specifications] of modules[name]) {
+    const section = group(title);
+    for (const [id, label, tab, groupName] of layerCatalog) {
+      if (tab !== name || groupName !== title || ["hud", "trail", "edges", "bayer", "vectors"].includes(id)) continue;
+      const layer = settings.layers.find(item => item.id === id);
+      const row = document.createElement("label");
+      row.className = "control inline";
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = layer.enabled;
+      enabled.onchange = () => {
+        if (exportKind) return;
+        commitEdit();
+        layer.enabled = enabled.checked;
+        invalidate();
+      };
+      row.append(label, enabled);
+      section.append(row);
+    }
+    specifications.forEach(definition => addControl(section, definition));
+    if (title === "Subject composition") {
+      const hint = document.createElement("p");
+      hint.className = "help";
+      hint.textContent = "Regions come from strong image contours. Alt-click the canvas to set a focus point.";
+      section.append(hint);
+      action(section, "Reset guide", () => { regionGuide = null; invalidate(true); });
+    }
+    if (title === "Person guides") {
+      const hint = document.createElement("p");
+      hint.className = "help";
+      hint.textContent = "Face protection uses browser-native detection when available, with contour regions as fallback. The rig is a proportion guide.";
+      section.append(hint);
+    }
+    if (title === "Gradient map") {
+      const select = optionList({ "": "Choose palette", ...Object.fromEntries(Object.keys(palettes).map(key => [key, key])) }, "");
+      select.setAttribute("aria-label", "Gradient palette");
+      select.onchange = () => {
+        if (!select.value) return;
+        commitEdit();
+        applyPalette(palettes[select.value]);
+        const selected = select.value;
+        selectTab("Color");
+        const updated = controls.querySelector("select");
+        updated.value = selected;
+        updated.focus();
+      };
+      section.append(select);
+    }
+    if (title === "Audio reactive") {
+      const button = action(section, microphone ? "Stop microphone" : "Enable microphone", toggleMicrophone);
+      button.id = "microphone";
+      button.disabled = microphonePending;
+      button.setAttribute("aria-pressed", Boolean(microphone));
+      const hint = document.createElement("p");
+      hint.className = "help";
+      hint.textContent = "Live input drives contour flow. An added track also drives scale, links and surface detail.";
+      section.append(hint);
+      buildTrackControls(section);
+    }
+  }
+}
+
+function showLayers(focusLayer) {
+  layerView = true;
+  byId("layers").setAttribute("aria-pressed", true);
+  controls.setAttribute("role", "region");
+  controls.setAttribute("aria-labelledby", "layers");
+  for (const tab of tabs.children) tab.setAttribute("aria-selected", false);
+  controls.replaceChildren();
+  const section = group("Layer stack");
+  const hint = document.createElement("p");
+  hint.className = "help";
+  hint.textContent = "Top layers render in front. Toggle visibility or adjust opacity.";
+  section.append(hint);
+  const move = (index, offset) => {
+    if (exportKind) return;
+    commitEdit();
+    const layer = settings.layers[index];
+    settings.layers[index] = settings.layers[index + offset];
+    settings.layers[index + offset] = layer;
+    invalidate(true);
+    showLayers(layer.id);
+  };
+  for (const [index, layer] of [...settings.layers.entries()].reverse()) {
+    const [, title, tab, sectionName] = layerCatalog.find(([id]) => id === layer.id);
+    const row = document.createElement("div");
+    row.className = "mixer-row";
+    row.id = "layer-" + layer.id;
+    const toolbar = document.createElement("div");
+    toolbar.className = "inline";
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = layer.enabled;
+    checkbox.onchange = () => {
+      if (exportKind) return;
+      commitEdit();
+      layer.enabled = checkbox.checked;
+      if (layer.id === "bayer" && layer.enabled && settings.bayer === "0") settings.bayer = "4";
+      if (layer.id === "vectors" && layer.enabled && !settings.density && settings.shape === "off") settings.density = 35;
+      if (layer.id === "trail" && layer.enabled && !settings.trail) settings.trail = 40;
+      if (layer.id === "hud") settings.hud = layer.enabled;
+      invalidate(true);
+    };
+    label.append(checkbox, title);
+    toolbar.append(label);
+    const edit = action(toolbar, "Edit", () => focusEffect(tab, sectionName));
+    edit.setAttribute("aria-label", "Edit " + title);
+    const up = action(toolbar, "↑", () => move(index, 1));
+    const down = action(toolbar, "↓", () => move(index, -1));
+    up.setAttribute("aria-label", "Move " + title + " toward front");
+    down.setAttribute("aria-label", "Move " + title + " toward back");
+    up.disabled = index === settings.layers.length - 1;
+    down.disabled = index === 0;
+    const mixer = document.createElement("label");
+    mixer.className = "inline";
+    const opacity = document.createElement("input");
+    opacity.type = "range";
+    opacity.value = layer.opacity;
+    opacity.style.setProperty("--fill", layer.opacity + "%");
+    opacity.setAttribute("aria-label", title + " opacity");
+    const output = document.createElement("output");
+    output.textContent = layer.opacity + "%";
+    let editing = false;
+    opacity.oninput = () => {
+      if (exportKind) return;
+      if (!editing) commitEdit();
+      editing = true;
+      layer.opacity = Number(opacity.value);
+      output.textContent = layer.opacity + "%";
+      opacity.style.setProperty("--fill", output.textContent);
+      invalidate();
+    };
+    opacity.onchange = () => { editing = false; };
+    mixer.append(opacity, output);
+    row.append(toolbar, mixer);
+    section.append(row);
+  }
+  if (focusLayer) {
+    const row = byId("layer-" + focusLayer);
+    row.scrollIntoView({ block: "nearest" });
+    row.querySelector("button:not(:disabled)").focus({ preventScroll: true });
+  }
+}
+byId("layers").onclick = () => layerView ? selectTab(activeTab) : showLayers();
+
+function focusEffect(tab, name, key) {
+  selectTab(tab);
+  const section = [...controls.children].find(element => element.dataset.section === name);
+  if (!section) return;
+  section.open = true;
+  section.scrollIntoView({ block: "nearest" });
+  const target = key ? byId("setting-" + key) : section.querySelector("summary, button, input");
+  target?.focus({ preventScroll: true });
+}
+
+function applyPalette(palette) {
+  [settings.shadow, settings.mid, settings.highlight] = palette;
+  invalidate();
+}
+function randomInteger(low, high) {
+  return low + Math.floor(Math.random() * (high - low + 1));
+}
+function randomizeField() {
+  commitEdit();
+  Object.assign(settings, {
+    seed: randomInteger(1, 9999), nodes: randomInteger(20, 95), density: randomInteger(10, 70),
+    geometryShape: ["circle", "square", "diamond", "cross", "bracket", "mixed"][randomInteger(0, 5)],
+    linkMode: ["proximity", "delaunay", "edge", "radial", "orthogonal", "hybrid"][randomInteger(0, 5)]
+  });
+  setLayer("nodes", true);
+  setLayer("links", true);
+  refreshInspector();
+  invalidate(true);
+  setStatus("Field randomized");
+}
+function mulberry32(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randomizeAll() {
+  if (exportKind) return;
+  commitEdit();
+  const opened = new Map([...controls.querySelectorAll("details[data-section]")]
+    .map(section => [section.dataset.section, section.open]));
+  const seedLimit = 999999;
+  if (rolledSeeds.size >= seedLimit) rolledSeeds.clear();
+  let seed;
+  do { seed = Math.floor(Math.random() * seedLimit); }
+  while (seed === settings.seed || rolledSeeds.has(seed));
+  rolledSeeds.add(seed);
+  const random = mulberry32(seed);
+  const integer = (low, high) => low + Math.floor(random() * (high - low + 1));
+  const pick = values => values[integer(0, values.length - 1)];
+  if (archetypeDeck.length === 0) {
+    archetypeDeck.push(0, 1, 2, 3, 4, 5);
+    for (let index = archetypeDeck.length - 1; index > 0; index--) {
+      const other = integer(0, index);
+      [archetypeDeck[index], archetypeDeck[other]] = [archetypeDeck[other], archetypeDeck[index]];
+    }
+    const top = archetypeDeck.length - 1;
+    if (archetypeDeck[top] === lastArchetype) {
+      const other = integer(0, top - 1);
+      [archetypeDeck[top], archetypeDeck[other]] = [archetypeDeck[other], archetypeDeck[top]];
+    }
+  }
+  const archetype = archetypeDeck.pop();
+  lastArchetype = archetype;
+
+  const hue = integer(0, 359);
+  const midHue = hue + pick([120, 180, 240]);
+  function hexColor(angle, saturation, lightness) {
+    const light = lightness / 100;
+    const chroma = saturation / 100 * Math.min(light, 1 - light);
+    return "#" + [0, 8, 4].map(offset => {
+      const channel = (offset + ((angle % 360 + 360) % 360) / 30) % 12;
+      return Math.round(255 * (light - chroma * Math.max(-1, Math.min(channel - 3, 9 - channel, 1))))
+        .toString(16).padStart(2, "0");
+    }).join("");
+  }
+  const palette = [
+    hexColor(hue, integer(42, 84), integer(8, 16)),
+    hexColor(midHue, integer(74, 100), integer(42, 59)),
+    hexColor(hue + integer(-55, 55), integer(50, 98), integer(88, 96))
+  ];
+  const compositions = [
+    ["Topographic Wireframe", ["grade", "contours", "links"], {
+      levels: integer(26, 32), method: "topo", mix: 5, sourceColor: "duotone", linkMode: pick(["delaunay", "edge"]), nodes: integer(68, 96)
+    }],
+    ["Glitch Portrait Slice", ["curtain", "window", "memory", "trail"], {
+      windowCount: integer(1, 5), windowWidth: integer(10, 70), windowOffset: integer(60, 100), windowBlur: 0,
+      windowMode: pick(["halftone", "engrave", "source"]), curtainDirection: pick(["up", "down", "both"]),
+      memoryMode: "echo", windows: integer(4, 10), entropy: integer(45, 88), trail: integer(20, 49), motion: "glitch"
+    }],
+    ["Halftone Print / Risograph", ["print", "surface"], {
+      printAlgorithm: pick(["atkinson", "floyd"]), printPitch: integer(2, 14), printPalette: "custom",
+      printContrast: integer(126, 186), printThreshold: integer(35, 57)
+    }],
+    ["Kinetic Flow Field", ["grade", "vectors"], {
+      density: integer(68, 100), length: integer(20, 38), curl: integer(84, 100),
+      shape: pick(["cross", "dots"]), motion: pick(["flow", "wave", "orbit"]), motionSpeed: integer(120, 190), motionAmount: integer(72, 100)
+    }],
+    ["Cyber HUD & Constellation", ["edges", "labels", "circles", "hud"], {
+      edges: integer(65, 100), threshold: integer(9, 24), chainCount: integer(6, 13), hud: true
+    }],
+    ["Brutalist Distortion", ["grade", "grid"], {
+      gridMode: pick(["kaleidoscope", "tile"]), gridCount: integer(6, 22), geometryBlend: pick(["difference", "exclusion"]),
+      sourceColor: "hybrid", mix: 24
+    }]
+  ];
+  const [title, order, parameters] = compositions[archetype];
+  if (archetype === 1) settings.freeze = false;
+  if (archetype === 3) settings.freeze = false;
+  Object.assign(settings, {
+    seed,
+    levels: integer(12, 26), threshold: integer(13, 34), pitch: integer(2, 14), stroke: integer(12, 70) / 20, directionalGrade: true, gradientAngle: integer(0, 360), windows: integer(0, 10), curl: integer(20, 74),
+    chainAngle: integer(0, 180), baseRadius: integer(46, 157), printBlend: "source-over",
+    windowCount: 1, windowOffset: 72, opacity: integer(70, 98), blend: "source-over", geometryBlend: "source-over",
+    sourceColor: "hybrid", sourceOpacity: 100, overlay: 100, mix: 12, motion: "flow", motionSpeed: 100, motionAmount: 60,
+    hud: false, edges: 0, trail: 0, subjectMode: "off", personMode: "off", faceField: "off", debugFace: false, annotations: false,
+    shadow: palette[0], mid: palette[1], highlight: palette[2], ...parameters
+  });
+  for (const layer of settings.layers) {
+    layer.enabled = order.includes(layer.id);
+    if (layer.enabled) layer.opacity = layer.id === "print" ? 100 : integer(70, 96);
+  }
+  settings.layers.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  if (archetype === 3 && !playing) byId("play").click();
+  edgeView = false;
+  refreshInspector();
+  for (const section of controls.querySelectorAll("details[data-section]")) {
+    if (opened.has(section.dataset.section)) section.open = opened.get(section.dataset.section);
+  }
+  invalidate(true);
+  setStatus(title);
+}
+byId("randomize").onclick = randomizeAll;
+
+function stopMicrophone() {
+  if (!microphone) return;
+  microphone.stream.getTracks().forEach(track => track.stop());
+  microphone.context.close().catch(() => {});
+  microphone = null;
+  audioLevel = 0;
+  invalidate();
+}
+
+async function toggleMicrophone() {
+  if (microphonePending) return;
+  if (microphone) {
+    stopMicrophone();
+    setStatus("Microphone stopped");
+    selectTab("Color");
+    byId("microphone").focus();
+    return;
+  }
+  const button = byId("microphone");
+  button.disabled = true;
+  microphonePending = true;
+  let context;
+  let stream;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) throw new Error("Microphone access requires a supported browser and HTTPS or localhost.");
+    context = new AudioContext();
+    await context.resume();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    context.createMediaStreamSource(stream).connect(analyser);
+    microphone = { context, stream, analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
+    setStatus("Microphone active");
+    invalidate();
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    context?.close().catch(() => {});
+    setStatus(error.message || "Microphone unavailable.");
+  } finally {
+    microphonePending = false;
+    if (activeTab === "Color") {
+      const current = byId("microphone");
+      current.disabled = false;
+      current.textContent = microphone ? "Stop microphone" : "Enable microphone";
+      current.setAttribute("aria-pressed", Boolean(microphone));
+    }
+  }
+}
+
+let track = null;
+let trackRequest = 0;
+let lastTrackTime = 0;
+
+function removeTrack() {
+  trackRequest++;
+  if (!track) return;
+  const { element, context, url } = track;
+  track = null;
+  element.pause();
+  element.removeAttribute("src");
+  element.load();
+  context.close().catch(() => {});
+  URL.revokeObjectURL(url);
+  audioBands = { bass: 0, mid: 0, high: 0 };
+}
+
+async function playTrack() {
+  if (!track) return;
+  await track.context.resume();
+  await track.element.play();
+}
+
+function locateTrack() {
+  if (!track) return;
+  const offset = (media?.currentTime || 0) - settings.audioTiming;
+  track.element.currentTime = offset < 0 ? 0 : offset % track.element.duration;
+}
+
+function tempoFrom(buffer) {
+  const data = buffer.getChannelData(0);
+  const hop = Math.floor(buffer.sampleRate / 100);
+  const frames = Math.min(4500, Math.floor(data.length / hop));
+  const envelope = new Float32Array(frames);
+  let last = 0;
+  for (let frame = 0; frame < frames; frame++) {
+    let power = 0;
+    for (let index = 0; index < hop; index += 8) power += Math.abs(data[frame * hop + index]);
+    envelope[frame] = Math.max(0, power - last);
+    last = power;
+  }
+  if (frames < 150) return 120;
+  let best = 0, bpm = 120;
+  for (let lag = 33; lag <= 92; lag++) {
+    let score = 0, powerA = 0, powerB = 0;
+    for (let index = lag; index < frames; index++) {
+      score += envelope[index] * envelope[index - lag];
+      powerA += envelope[index] ** 2;
+      powerB += envelope[index - lag] ** 2;
+    }
+    score /= Math.sqrt(powerA * powerB) || 1;
+    if (score > best) { best = score; bpm = Math.round(6000 / lag); }
+  }
+  return Math.max(65, Math.min(180, bpm));
+}
+
+async function loadTrack(file) {
+  if (!file || exportKind) return;
+  if (!file.size || file.size > 15 * 1024 * 1024) { setStatus("Choose an audio track under 15 MB"); return; }
+  const token = ++trackRequest;
+  let context, url;
+  try {
+    context = new AudioContext();
+    await context.resume();
+    const decoded = await context.decodeAudioData(await file.arrayBuffer());
+    if (decoded.duration > 180) throw new Error("Choose an audio track up to three minutes long.");
+    if (token !== trackRequest || exportKind) return;
+    const bpm = tempoFrom(decoded);
+    removeTrack();
+    url = URL.createObjectURL(file);
+    const element = new Audio(url);
+    element.loop = true;
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    const destination = context.createMediaStreamDestination();
+    const input = context.createMediaElementSource(element);
+    input.connect(analyser);
+    analyser.connect(context.destination);
+    analyser.connect(destination);
+    track = { element, context, url, analyser, destination, bins: new Uint8Array(analyser.frequencyBinCount), name: file.name };
+    context = null;
+    url = "";
+    commitEdit();
+    settings.bpm = bpm;
+    settings.audioTiming = 0;
+    if (media && !webcamStream) media.currentTime = 0;
+    if (playing) await playTrack();
+    setStatus(file.name + " · " + bpm + " BPM estimated");
+    if (activeTab === "Color" && !layerView) focusEffect("Color", "Audio reactive");
+    invalidate();
+  } catch (error) { setStatus(error.message || "Unable to decode audio."); }
+  finally {
+    context?.close().catch(() => {});
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
+function updateTrackMeter() {
+  if (!playing || settings.freeze && !media) return;
+  if (!track || !settings.rhythm) {
+    audioBands = { bass: audioLevel, mid: 0, high: 0 };
+    return;
+  }
+  if (media && !webcamStream) {
+    if (media.currentTime + .4 < lastTrackTime) locateTrack();
+    lastTrackTime = media.currentTime;
+    const nearStart = media.currentTime < settings.audioTiming;
+    const gain = Number(!nearStart);
+    track.element.volume = gain;
+    if (nearStart && !track.element.paused) track.element.pause();
+    else if (!nearStart && track.element.paused && !track.scheduling) {
+      track.scheduling = true;
+      playTrack().catch(() => {}).finally(() => { if (track) track.scheduling = false; });
+    }
+  }
+  track.analyser.getByteFrequencyData(track.bins);
+  const average = (start, end) => track.bins.subarray(start, end).reduce((sum, value) => sum + value, 0) / ((end - start) * 255);
+  const beat = Math.max(0, Math.cos((track.element.currentTime - settings.offset / 1000) * settings.bpm / 60 * Math.PI * 2)) ** 6;
+  const gain = settings.sync / 100;
+  audioBands = { bass: (average(1, 7) + beat * .2) * gain, mid: average(7, 45) * gain, high: average(45, 150) * gain };
+  audioLevel = Math.max(audioLevel * .8, audioBands.bass);
+  const transport = byId("track-position");
+  if (transport && document.activeElement !== transport) transport.value = media && !webcamStream ? media.currentTime : track.element.currentTime;
+}
+
+function buildTrackControls(section) {
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "audio/*,.mp3,.wav,.m4a";
+  file.hidden = true;
+  file.onchange = () => loadTrack(file.files[0]);
+  section.append(file);
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  section.append(actions);
+  action(actions, "Add track", () => file.click());
+  if (track) {
+    action(actions, "Remove track", () => { removeTrack(); focusEffect("Color", "Audio reactive"); });
+    const title = document.createElement("p");
+    title.className = "help";
+    title.textContent = track.name;
+    section.append(title);
+  }
+  if (track || media && !webcamStream) {
+    const label = document.createElement("label");
+    label.className = "control";
+    const position = document.createElement("input");
+    position.id = "track-position";
+    position.type = "range";
+    position.min = 0;
+    position.max = media?.duration || track?.element.duration || 1;
+    position.step = .01;
+    position.value = media?.currentTime || track?.element.currentTime || 0;
+    position.oninput = () => seekTimeline(Number(position.value));
+    label.append("Playback position", position);
+    section.append(label);
+    action(actions, "To start", () => seekTimeline(0));
+  }
+}
+
+function updateTransport() {
+  const playable = media && !webcamStream ? media : track?.element;
+  const transport = byId("transport");
+  if (!playable || !Number.isFinite(playable.duration)) {
+    transport.hidden = true;
+    return;
+  }
+  transport.hidden = false;
+  const slider = byId("timeline");
+  slider.max = playable.duration;
+  if (document.activeElement !== slider) slider.value = playable.currentTime;
+  const second = Math.floor(playable.currentTime);
+  byId("timecode").textContent = Math.floor(second / 60) + ":" + String(second % 60).padStart(2, "0");
+}
+byId("rewind").onclick = () => seekTimeline(0);
+byId("timeline").oninput = event => seekTimeline(Number(event.target.value));
+byId("timeline").onblur = updateTransport;
+
+function seekTimeline(time) {
+  if (exportKind) return;
+  if (media && !webcamStream) { media.currentTime = time; locateTrack(); }
+  else if (track) track.element.currentTime = time;
+  invalidate(true);
+}
+
+const vaultKey = "kinetic.preset-vault.v1";
+function storedPresets() {
+  try {
+    const value = JSON.parse(localStorage.getItem(vaultKey) || "[]");
+    return Array.isArray(value) ? value.filter(item => typeof item?.name === "string" && item.settings) : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizePreset(value) {
+  if (!value || typeof value !== "object" || !Object.keys(defaults).some(key => Object.hasOwn(value, key))) {
+    throw new Error("This file does not contain a KINETIC preset.");
+  }
+  const normalized = { ...defaults, layers: defaultLayers() };
+  if (Array.isArray(value.layers)) {
+    const checked = [];
+    for (const item of value.layers) {
+      if (!item || !layerCatalog.some(([id]) => id === item.id) || checked.some(entry => entry.id === item.id)) continue;
+      checked.push({ id: item.id, enabled: Boolean(item.enabled), opacity: typeof item.opacity === "number" && Number.isFinite(item.opacity)
+        ? Math.round(Math.max(0, Math.min(100, item.opacity))) : 100 });
+    }
+    normalized.layers = [...checked, ...normalized.layers.filter(layer => !checked.some(item => item.id === layer.id))];
+  } else {
+    for (const [id, enabled] of [["bayer", value.bayer && value.bayer !== "0"], ["edges", value.edges > 0], ["trail", value.trail > 0], ["hud", value.hud ?? true]]) {
+      normalized.layers.find(layer => layer.id === id).enabled = Boolean(enabled);
+    }
+  }
+  for (const { key, type, options, min, max, step } of definitions) {
+    const candidate = value[key];
+    if (type === "range" && typeof candidate === "number" && Number.isFinite(candidate)) {
+      const bounded = Math.max(min, Math.min(max, candidate));
+      normalized[key] = Number((min + Math.round((bounded - min) / step) * step).toFixed(4));
+    }
+    if (type === "color" && typeof candidate === "string" && /^#[0-9a-f]{6}$/i.test(candidate)) normalized[key] = candidate;
+    if (type === "checkbox" && typeof candidate === "boolean") normalized[key] = candidate;
+    if (options && typeof candidate === "string" && Object.hasOwn(options, candidate)) normalized[key] = candidate;
+  }
+  return normalized;
+}
+
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function buildExportTab() {
+  const vault = group("Preset vault");
+  const name = document.createElement("input");
+  name.type = "text";
+  name.placeholder = "Preset name";
+  name.maxLength = 60;
+  name.className = "vault";
+  name.setAttribute("aria-label", "Preset name");
+  const options = { "": "Choose saved preset" };
+  const stored = storedPresets();
+  stored.forEach((item, index) => { options["preset-" + index] = item.name; });
+  const select = optionList(options, "");
+  select.className = "vault";
+  select.setAttribute("aria-label", "Saved presets");
+  vault.append(name, select);
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  vault.append(actions);
+  action(actions, "Save", () => {
+    const title = name.value.trim();
+    if (!title) {
+      name.focus();
+      setStatus("Enter a preset name");
+      return;
+    }
+    try {
+      const entries = storedPresets().filter(item => item.name !== title);
+      entries.push({ name: title, settings: structuredClone(settings) });
+      if (entries.length > 50) throw new Error("Preset vault is full.");
+      localStorage.setItem(vaultKey, JSON.stringify(entries));
+      selectTab("Export");
+      setStatus("Saved " + title);
+    } catch {
+      setStatus("Local storage is unavailable");
+    }
+  });
+  action(actions, "Load", () => {
+    const item = stored[Number(select.value.slice(7))];
+    if (!select.value || !item) { setStatus("Choose a saved preset"); return; }
+    try {
+      const loaded = normalizePreset(item.settings);
+      commitEdit();
+      settings = loaded;
+      invalidate(true);
+      setStatus("Loaded " + item.name);
+    } catch (error) { setStatus(error.message); }
+  });
+  action(actions, "Export JSON", () => {
+    const json = JSON.stringify({ version: 1, settings }, null, 2);
+    download(new Blob([json], { type: "application/json" }), "kinetic-preset.json");
+  });
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = ".json,application/json";
+  file.hidden = true;
+  vault.append(file);
+  action(actions, "Import JSON", () => file.click());
+  file.onchange = async () => {
+    try {
+      if (!file.files[0]) return;
+      const preset = JSON.parse(await file.files[0].text());
+      const loaded = normalizePreset(preset.settings ?? preset);
+      commitEdit();
+      settings = loaded;
+      invalidate(true);
+      setStatus("Preset imported");
+    } catch (error) { setStatus(error.message); }
+    finally { file.value = ""; }
+  };
+
+  const still = group("Still image");
+  action(still, "Download PNG", () => runExport("png", exportPng)).dataset.export = "true";
+  const motion = group("Motion export");
+  const durationLabel = document.createElement("label");
+  durationLabel.className = "control inline";
+  const durationSelect = optionList(Object.fromEntries([2, 3, 4, 5, 6, 8, 10, 12].map(value => [value, value + " s"])), duration);
+  durationLabel.append("Duration", durationSelect);
+  durationSelect.onchange = () => { duration = Number(durationSelect.value); };
+  const formatLabel = document.createElement("label");
+  formatLabel.className = "control inline";
+  const format = optionList({ auto: "Automatic", mp4: "MP4", webm: "WebM" }, recordingFormat);
+  format.onchange = () => { recordingFormat = format.value; };
+  formatLabel.append("Video format", format);
+  const motionActions = document.createElement("div");
+  motionActions.className = "actions";
+  action(motionActions, "Record video", () => runExport("video", exportVideo)).dataset.export = "true";
+  action(motionActions, "Download GIF", () => runExport("gif", exportGif)).dataset.export = "true";
+  const progress = document.createElement("progress");
+  progress.id = "export-progress";
+  progress.max = 1;
+  progress.setAttribute("aria-label", "Export progress");
+  const profile = document.createElement("label");
+  profile.className = "control inline";
+  const profileSelect = optionList({ standard: "Standard", instagram: "Instagram", x: "X post" }, exportProfile);
+  profileSelect.onchange = () => { exportProfile = profileSelect.value; };
+  profile.append("Video profile", profileSelect);
+  motion.append(durationLabel, formatLabel, profile, motionActions, progress);
+  const delivery = group("Format & sharing");
+  const auto = document.createElement("label");
+  auto.className = "control inline";
+  const automatic = document.createElement("input");
+  automatic.type = "checkbox";
+  automatic.checked = ratioAutomatic;
+  automatic.onchange = () => {
+    ratioAutomatic = automatic.checked;
+    if (ratioAutomatic) inferRatio();
+  };
+  auto.append("Match source ratio", automatic);
+  const destination = optionList({ x: "X", feed: "Instagram Feed", story: "Instagram Story", reel: "Instagram Reel" }, "reel");
+  destination.setAttribute("aria-label", "Share destination");
+  const shareFormat = optionList({ png: "PNG", video: "Video" }, "png");
+  shareFormat.setAttribute("aria-label", "Share media");
+  const credit = document.createElement("label");
+  credit.className = "control inline";
+  const creditToggle = document.createElement("input");
+  creditToggle.type = "checkbox";
+  credit.append("Include caption credit", creditToggle);
+  const signature = document.createElement("label");
+  signature.className = "control inline";
+  const signatureToggle = document.createElement("input");
+  signatureToggle.type = "checkbox";
+  signature.append("Include artwork signature", signatureToggle);
+  const shareActions = document.createElement("div");
+  shareActions.className = "actions";
+  action(shareActions, "Prepare share file", () => {
+    const target = destination.value;
+    const shareRatio = target === "x" ? ratio : target === "feed" ? ratio === "1:1" ? "1:1" : "4:5" : "9:16";
+    const options = { share: true, ratio: shareRatio, profile: target === "x" ? "x" : "instagram",
+      signature: signatureToggle.checked, caption: creditToggle.checked ? "Made with KINETIC" : "" };
+    const kind = shareFormat.value;
+    runExport(kind, (snapshot, seconds) => kind === "png" ? exportPng(snapshot, seconds, options) : exportVideo(snapshot, seconds, options));
+  }).dataset.export = "true";
+  action(shareActions, "Share prepared file", sharePrepared);
+  action(shareActions, "Copy remix link", copyRemix);
+  action(shareActions, "Copy preset JSON", copySettings);
+  const paste = document.createElement("textarea");
+  paste.className = "vault";
+  paste.placeholder = "Paste preset JSON";
+  paste.setAttribute("aria-label", "Imported preset JSON");
+  delivery.append(auto, destination, shareFormat, credit, signature, shareActions, paste);
+  action(delivery, "Apply pasted look", () => {
+    try {
+      const parsed = JSON.parse(paste.value);
+      const loaded = normalizePreset(parsed.settings ?? parsed);
+      commitEdit();
+      settings = loaded;
+      invalidate(true);
+      setStatus("Pasted preset applied");
+    } catch (error) { setStatus(error.message); }
+  });
+  updateExportUI();
+}
+
+function updateExportUI() {
+  for (const button of document.querySelectorAll("[data-export]")) button.disabled = Boolean(exportKind);
+  const progress = byId("export-progress");
+  if (progress) {
+    progress.hidden = !exportKind && !exportProgress;
+    progress.value = exportProgress;
+  }
+}
+function setProgress(value) {
+  exportProgress = Math.max(0, Math.min(1, value));
+  updateExportUI();
+}
+
+async function runExport(kind, operation) {
+  if (exportKind) return;
+  exportKind = kind;
+  setProgress(0);
+  setStatus("Exporting " + kind.toUpperCase());
+  const snapshot = structuredClone(settings);
+  exportSnapshot = snapshot;
+  if (kind !== "png") resetMemory = true;
+  const diagnosticWasActive = edgeView;
+  const controlsWereInert = controls.inert;
+  controls.inert = true;
+  if (diagnosticWasActive) invalidate();
+  try {
+    await operation(snapshot, duration);
+    setProgress(1);
+  } catch (error) {
+    setProgress(0);
+    setStatus(error.message);
+  } finally {
+    exportKind = "";
+    exportSnapshot = null;
+    controls.inert = controlsWereInert;
+    updateExportUI();
+    invalidate(kind !== "png");
+  }
+}
+
+function profileSize(outputRatio, longEdge) {
+  const [a, b] = outputRatio.split(":").map(Number);
+  const scale = longEdge / Math.max(a, b);
+  return { width: Math.max(2, Math.round(a * scale / 2) * 2), height: Math.max(2, Math.round(b * scale / 2) * 2) };
+}
+
+let prepared = null;
+function deliverOutput(blob, filename, options) {
+  if (options.share) {
+    prepared = { file: new File([blob], filename, { type: blob.type.split(";")[0] }), caption: options.caption };
+    setStatus("Share file ready");
+  } else {
+    download(blob, filename);
+    setStatus(filename.split(".").at(-1).toUpperCase() + " downloaded");
+  }
+}
+async function sharePrepared() {
+  if (!prepared) { setStatus("Prepare a share file first"); return; }
+  const data = { files: [prepared.file] };
+  if (prepared.caption) data.text = prepared.caption;
+  if (navigator.canShare?.(data)) {
+    try { await navigator.share(data); }
+    catch (error) { if (error.name !== "AbortError") download(prepared.file, prepared.file.name); }
+  } else download(prepared.file, prepared.file.name);
+}
+function copyText(text, title) {
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => setStatus(title + " copied"),
+      () => window.prompt(title, text));
+  } else window.prompt(title, text);
+}
+function copySettings() {
+  copyText(JSON.stringify({ version: 1, settings }, null, 2), "Preset JSON");
+}
+function copyRemix() {
+  const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, settings }));
+  const encoded = btoa(Array.from(bytes, value => String.fromCharCode(value)).join(""));
+  const url = new URL(location.href);
+  url.hash = "look=" + encodeURIComponent(encoded);
+  copyText(url.href, "Portable remix link");
+}
+
+async function exportPng(snapshot, seconds, options = {}) {
+  const size = options.ratio ? profileSize(options.ratio, Math.max(sourceWidth, sourceHeight)) : dimensions();
+  if (size.width * size.height > 33000000 || Math.max(size.width, size.height) > 8192) {
+    throw new Error("PNG exceeds the 33-megapixel or 8192-pixel browser export limit.");
+  }
+  const { blob } = await requestWorker("png", size, phase, audioLevel, snapshot, {
+    aspect: size.width / size.height, signature: options.signature
+  });
+  deliverOutput(blob, "kinetic-" + size.width + "x" + size.height + ".png", options);
+}
+
+function createRecorder(stream, format, bitrate) {
+  const mp4 = stream.getAudioTracks().length ? ["video/mp4;codecs=avc1.42001f,mp4a.40.2", "video/mp4"]
+    : ["video/mp4;codecs=avc1.42001f", "video/mp4"];
+  const webm = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const formats = format === "mp4" ? mp4 : format === "webm" ? webm : [...mp4, ...webm];
+  for (const mimeType of formats) {
+    try {
+      if (MediaRecorder.isTypeSupported(mimeType)) {
+        return new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bitrate });
+      }
+    } catch {
+      // A browser may advertise a codec it cannot initialize on this device.
+    }
+  }
+  throw new Error("The selected format is unavailable. Choose Automatic or another format.");
+}
+
+async function exportVideo(snapshot, seconds, options = {}) {
+  if (!window.MediaRecorder || !processed.captureStream) throw new Error("Video recording is unavailable in this browser.");
+  const profile = options.profile || exportProfile;
+  const fps = profile === "standard" ? 60 : 30;
+  const bitrate = profile === "x" ? 5000000 : 8000000;
+  const size = profile === "standard" ? dimensions(960, true)
+    : profileSize(options.ratio || ratio, profile === "x" ? 1280 : 1920);
+  const capture = document.createElement("canvas");
+  capture.width = size.width;
+  capture.height = size.height;
+  const context = capture.getContext("2d");
+  const restoreTrack = track && snapshot.includeAudio && !playing ? track.element.currentTime : null;
+  const exportTrack = track && snapshot.includeAudio ? track : null;
+  let ticking = false;
+  let interval, timeout, stream, recorder;
+  let recording = true;
+  async function drawFrame() {
+    if (media?.readyState >= 2 && media.currentTime !== lastMediaTime && !pendingBitmap) {
+      pendingBitmap = await createImageBitmap(media);
+      lastMediaTime = media.currentTime;
+    }
+    const { result } = await requestWorker("video", size, phase, audioLevel, snapshot, {
+      aspect: size.width / size.height, signature: options.signature
+    });
+    if (recording) context.drawImage(result, 0, 0);
+    result.close();
+  }
+  try {
+    await drawFrame();
+    stream = capture.captureStream(fps);
+    if (exportTrack) {
+      await playTrack();
+      const audio = exportTrack.destination.stream.getAudioTracks()[0];
+      if (audio) stream.addTrack(audio.clone());
+    }
+    recorder = createRecorder(stream, profile === "standard" ? recordingFormat : "auto", bitrate);
+    const chunks = [];
+    const blob = await new Promise((resolve, reject) => {
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = event => reject(event.error || new Error("Video recording failed."));
+      recorder.onstop = () => {
+        if (chunks.length) resolve(new Blob(chunks, { type: recorder.mimeType }));
+        else reject(new Error("The browser produced an empty recording."));
+      };
+      const begin = performance.now();
+      recorder.start(250);
+      interval = setInterval(() => {
+        const elapsed = performance.now() - begin;
+        setProgress(elapsed / (seconds * 1000));
+        if (elapsed >= seconds * 1000) {
+          if (recorder.state === "recording") recorder.stop();
+          return;
+        }
+        if (ticking) return;
+        ticking = true;
+        drawFrame().catch(reject).finally(() => { ticking = false; });
+      }, 1000 / fps);
+      timeout = setTimeout(() => reject(new Error("Video recording timed out.")), (seconds + 8) * 1000);
+    });
+    deliverOutput(blob, "kinetic." + (blob.type.startsWith("video/mp4") ? "mp4" : "webm"), options);
+  } finally {
+    recording = false;
+    clearInterval(interval);
+    clearTimeout(timeout);
+    if (recorder?.state === "recording") recorder.stop();
+    stream?.getTracks().forEach(track => track.stop());
+    if (restoreTrack !== null && exportTrack === track) {
+      exportTrack.element.pause();
+      exportTrack.element.currentTime = restoreTrack;
+    }
+  }
+}
+
+function gifHeader(width, height) {
+  const header = [...new TextEncoder().encode("GIF89a"), width & 255, width >> 8,
+    height & 255, height >> 8, 0xf7, 0, 0];
+  for (let value = 0; value < 256; value++) {
+    header.push(Math.round((value >> 5) * 255 / 7), Math.round(((value >> 2) & 7) * 255 / 7),
+      (value & 3) * 85);
+  }
+  header.push(0x21, 0xff, 11, ...new TextEncoder().encode("NETSCAPE2.0"), 3, 1, 0, 0, 0);
+  return Uint8Array.from(header);
+}
+
+async function exportGif(snapshot, seconds) {
+  const size = dimensions(360);
+  const parts = [gifHeader(size.width, size.height)];
+  const count = Math.round(seconds / .08);
+  const start = phase;
+  const liveVideo = media;
+  const capturedWhilePlaying = playing;
+  const capturedAudio = audioLevel;
+  const started = performance.now();
+  for (let index = 0; index < count; index++) {
+    if (liveVideo && capturedWhilePlaying && liveVideo.readyState >= 2) {
+      const wait = started + index * 80 - performance.now();
+      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+      const bitmap = await createImageBitmap(liveVideo);
+      pendingBitmap?.close();
+      pendingBitmap = bitmap;
+    }
+    // Complete a whole number of contour cycles so the procedural seam closes.
+    const cycles = snapshot.speed > 0 ? Math.max(1, Math.round(snapshot.speed * seconds / Math.PI)) : 0;
+    const time = capturedWhilePlaying ? start + index / count * Math.PI * 2 * cycles : start;
+    const { frame } = await requestWorker("gif-frame", size, time, capturedAudio, snapshot);
+    parts.push(frame);
+    setProgress((index + 1) / count);
+  }
+  parts.push(Uint8Array.of(0x3b));
+  download(new Blob(parts, { type: "image/gif" }), "kinetic-loop.gif");
+  setStatus("GIF downloaded");
+}
+
+const manualCopy = {
+  en: {
+    title: "KINETIC Manual", close: "Close manual", chaptersLabel: "Chapters", language: "Manual language",
+    previous: "Previous chapter", next: "Next chapter",
+    chapters: [
+      ["Quick start & workspace", [
+        ["Load a source", "Drag a photo or video onto the stage, click Upload, or choose Webcam and grant camera access. A terrain study is ready when you first open KINETIC."],
+        ["Compare the result", "Drag the wipe over the canvas. Original is on the left and Processed on the right. When the handle has focus, arrow keys move it and Home or End reveals one side."],
+        ["Compose the frame", "Randomize generates a new look. Choose 1:1, 4:5, 9:16, or 16:9 in the dock to crop the source. Use Play or Pause to control motion."]
+      ]],
+      ["Contour & edge studio", [
+        ["Trace tonal bands", "In Contour, use Topographic to trace equal brightness with Marching Squares. Increase Levels from 4 to 32 to reveal more bands. Use Smoothness and Stroke Width to control how fine they look."],
+        ["Animate contour flow", "Raise Flow Speed to move the line pattern. Set it to zero for still contours when using Contour Flow without audio input. Try Flow Engraving for strokes that follow image gradients."],
+        ["Isolate edges", "The Sobel Edge Map measures local brightness changes. Raise Threshold to keep stronger edges, and raise Intensity to make them more visible."]
+      ]],
+      ["Field, shapes & signal layers", [
+        ["Build a vector field", "Set Density, Length, and Curl in Vector Flow. In Shape Matrix, choose Halftone Dots, Crosshairs, or Node Constellation. Geometry Nodes and Edge Link Graph use extracted edge points."],
+        ["Transform the source", "Portrait Window samples a source region using dots, engraving, or the original image. Set Window Count and Offset to spread the slices. Spectral Curtain extends colors vertically from strong edges."],
+        ["Frame and mix", "Circle Chain grows a sequence from a seeded edge point. The Technical Framing HUD adds corner and frame marks. Open Layers to toggle visibility, move layers forward or back, and set opacity."]
+      ]],
+      ["Dither print & pixel memory", [
+        ["Use ordered Bayer", "Choose a 4×4 or 8×8 Bayer matrix for a repeating pattern. Change Pixel Scale to make the screen finer or coarser."],
+        ["Make an ink print", "Enable Dither Print. Atkinson diffuses less error for a lighter texture. Floyd–Steinberg distributes error across more of the image. Adjust grain pitch, threshold, and ink and paper colors."],
+        ["Add echoes or trails", "Pixel Memory generates cells, echoes, and windows from the source. Motion Trail blends earlier frames into the current frame. Increase feedback for longer trails."]
+      ]],
+      ["Color, blend & audio", [
+        ["Map the tones", "In Color, choose Shadow, Midtone, and Highlight for the three-stop gradient. Use Original Mix to bring source color back into the grade."],
+        ["Composite the layers", "Screen brightens overlapping colors, Multiply darkens them, and Difference highlights color differences. Grade Blend affects color mapping, while Geometry Blend affects geometric overlays."],
+        ["React to sound", "Enable the microphone to modulate contour density and flow. Add an audio track and enable Rhythm Sync to use tempo and frequency bands. Choose a Motion Program in Field for effects such as Orbit, Scan Sweep, or Glitch Slice."]
+      ]],
+      ["Presets, commands & export", [
+        ["Save a look", "Open Export to save or load a preset in this browser. Use Export JSON to back up settings or Import JSON to bring them into another browser. Media files are separate."],
+        ["Find a command", "Press Ctrl+K or Cmd+K to search effects, presets, and exports. Use the arrow keys to choose a result, then press Enter."],
+        ["Deliver a file", "Download PNG for a still at the selected crop. Set a duration and choose MP4 or WebM according to browser encoder support. Download GIF to create an animated loop."]
+      ]]
+    ]
+  },
+  id: {
+    title: "Manual KINETIC", close: "Tutup manual", chaptersLabel: "Bab", language: "Bahasa manual",
+    previous: "Bab sebelumnya", next: "Bab berikutnya",
+    chapters: [
+      ["Mulai cepat & ruang kerja", [
+        ["Muat sumber", "Seret foto atau video ke panggung, klik Upload, atau pilih Webcam dan izinkan akses kamera. Studi topografi sudah tersedia saat KINETIC pertama kali dibuka."],
+        ["Bandingkan hasil", "Geser pembatas di atas kanvas. Sumber asli ada di kiri dan hasil olahan ada di kanan. Saat pegangan mendapat fokus, tombol panah menggesernya dan Home atau End menampilkan satu sisi."],
+        ["Atur komposisi", "Randomize menghasilkan tampilan baru. Pilih 1:1, 4:5, 9:16, atau 16:9 di dock untuk memotong bingkai sumber. Gunakan Play atau Pause untuk mengendalikan gerak."]
+      ]],
+      ["Studio kontur & tepi", [
+        ["Telusuri tingkat kecerahan", "Di Contour, mode Topographic memakai Marching Squares untuk menggambar garis pada kecerahan yang sama. Naikkan Levels dari 4 hingga 32 untuk menambah jumlah garis. Atur Smoothness dan Stroke Width untuk memperhalus atau mempertebalnya."],
+        ["Animasikan aliran kontur", "Naikkan Flow Speed untuk menggerakkan pola garis. Setel ke nol untuk kontur diam saat memakai Contour Flow tanpa masukan audio. Coba Flow Engraving untuk sapuan yang mengikuti gradien gambar."],
+        ["Pisahkan tepi", "Sobel Edge Map mengukur perubahan kecerahan setempat. Naikkan Threshold untuk menyisakan tepi yang lebih kuat, lalu naikkan Intensity agar tepinya lebih terlihat."]
+      ]],
+      ["Medan, bentuk & layer sinyal", [
+        ["Bangun medan vektor", "Atur Density, Length, dan Curl di Vector Flow. Di Shape Matrix, pilih Halftone Dots, Crosshairs, atau Node Constellation. Geometry Nodes dan Edge Link Graph menggunakan titik yang diekstrak dari tepi."],
+        ["Olah gambar sumber", "Portrait Window menampilkan wilayah sumber sebagai titik, arsiran, atau potongan asli. Atur Window Count dan Offset untuk menyebarkan potongan. Spectral Curtain menarik warna dari tepi kuat ke arah vertikal."],
+        ["Bingkai dan campur layer", "Circle Chain menyusun rangkaian lingkaran dari titik tepi yang dipilih berdasarkan seed. Technical Framing HUD menambah tanda sudut dan bingkai. Buka Layers untuk menyalakan, mengurutkan, atau mengatur opasitas layer."]
+      ]],
+      ["Cetak dither & memori piksel", [
+        ["Gunakan Bayer teratur", "Pilih matriks Bayer 4×4 atau 8×8 untuk pola berulang. Ubah Pixel Scale untuk memperhalus atau memperkasar pola."],
+        ["Buat cetakan tinta", "Aktifkan Dither Print. Atkinson menyebarkan lebih sedikit galat sehingga teksturnya lebih ringan. Floyd–Steinberg menyebarkan galat ke lebih banyak bagian gambar. Atur ukuran butir, ambang, serta warna tinta dan kertas."],
+        ["Buat gema dan jejak", "Pixel Memory membangun sel, gema, dan jendela dari gambar sumber. Motion Trail mencampurkan frame sebelumnya ke frame saat ini. Naikkan umpan balik agar jejak bertahan lebih lama."]
+      ]],
+      ["Warna, pencampuran & audio", [
+        ["Petakan rona", "Di Color, pilih Shadow, Midtone, dan Highlight untuk gradien tiga titik. Gunakan Original Mix untuk memasukkan kembali warna asli ke hasil pemetaan."],
+        ["Campur layer", "Screen mencerahkan warna yang bertumpuk, Multiply menggelapkannya, dan Difference menonjolkan selisih warna. Grade Blend mengatur pencampuran pemetaan warna, sedangkan Geometry Blend mengatur lapisan geometri."],
+        ["Bereaksi terhadap suara", "Aktifkan mikrofon untuk memodulasi kerapatan dan aliran kontur. Tambahkan trek audio dan aktifkan Rhythm Sync untuk memakai tempo serta pita frekuensi. Pilih Motion Program di Field untuk gerakan seperti Orbit, Scan Sweep, atau Glitch Slice."]
+      ]],
+      ["Preset, perintah & ekspor", [
+        ["Simpan tampilan", "Buka Export untuk menyimpan atau memuat preset di browser ini. Gunakan Export JSON untuk mencadangkan pengaturan atau Import JSON untuk membukanya di browser lain. File media disimpan terpisah."],
+        ["Cari perintah", "Tekan Ctrl+K atau Cmd+K untuk mencari efek, preset, dan ekspor. Pilih hasil dengan tombol panah, lalu tekan Enter."],
+        ["Unduh karya", "Pilih Download PNG untuk menyimpan gambar sesuai potongan yang dipilih. Atur durasi dan pilih MP4 atau WebM sesuai dukungan encoder browser. Pilih Download GIF untuk membuat animasi berulang."]
+      ]]
+    ]
+  }
+};
+
+const manualDialog = byId("manual-dialog");
+let manualLanguage = "en";
+let manualChapter = 0;
+try {
+  if (localStorage.getItem("kinetic.manual-language") === "id") manualLanguage = "id";
+} catch {
+  // The manual remains usable in browsers that restrict storage for local files.
+}
+
+function renderManual() {
+  const copy = manualCopy[manualLanguage];
+  manualDialog.lang = manualLanguage;
+  byId("manual-title").textContent = copy.title;
+  byId("manual-close").setAttribute("aria-label", copy.close);
+  for (const group of document.querySelectorAll(".manual-language")) group.setAttribute("aria-label", copy.language);
+  for (const button of document.querySelectorAll("[data-manual-language]")) {
+    button.setAttribute("aria-pressed", button.dataset.manualLanguage === manualLanguage);
+  }
+  const nav = byId("manual-nav");
+  nav.setAttribute("aria-label", copy.chaptersLabel);
+  nav.replaceChildren();
+  for (const [index, [title]] of copy.chapters.entries()) {
+    const button = action(nav, title, () => changeManualChapter(index));
+    button.setAttribute("aria-controls", "manual-chapter");
+    if (index === manualChapter) button.setAttribute("aria-current", "true");
+  }
+  const [title, sections] = copy.chapters[manualChapter];
+  byId("manual-chapter-title").textContent = title;
+  const content = byId("manual-content");
+  content.replaceChildren();
+  for (const [topic, description] of sections) {
+    const label = document.createElement("dt");
+    const paragraph = document.createElement("dd");
+    label.textContent = topic;
+    paragraph.textContent = description;
+    content.append(label, paragraph);
+  }
+  byId("manual-prev").textContent = copy.previous;
+  byId("manual-prev").disabled = manualChapter === 0;
+  byId("manual-next").textContent = copy.next;
+  byId("manual-next").disabled = manualChapter === copy.chapters.length - 1;
+}
+
+function changeManualChapter(index) {
+  if (!manualCopy[manualLanguage].chapters[index]) return;
+  manualChapter = index;
+  renderManual();
+  byId("manual-chapter-title").focus({ preventScroll: true });
+  byId("manual-chapter-title").scrollIntoView({ block: "nearest" });
+}
+
+for (const button of document.querySelectorAll("[data-manual-language]")) {
+  button.onclick = () => {
+    manualLanguage = button.dataset.manualLanguage;
+    try { localStorage.setItem("kinetic.manual-language", manualLanguage); } catch {}
+    renderManual();
+  };
+}
+byId("manual-prev").onclick = () => changeManualChapter(manualChapter - 1);
+byId("manual-next").onclick = () => changeManualChapter(manualChapter + 1);
+byId("manual-open").onclick = () => { if (!manualDialog.open) manualDialog.showModal(); };
+renderManual();
+
+const commandPalette = byId("command-palette");
+document.addEventListener("keydown", event => {
+  const target = event.target;
+  if (event.key !== "?" || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+    || target.isContentEditable || target.closest?.("input, textarea, select") || commandPalette.open) return;
+  event.preventDefault();
+  if (manualDialog.open) manualDialog.close();
+  else manualDialog.showModal();
+});
+const commandQuery = byId("command-query");
+const commandList = byId("command-list");
+let matchingCommands = [];
+let selectedCommand = 0;
+function newStudy() {
+  if (exportKind) return;
+  stopMedia();
+  sourceRequest++;
+  generation++;
+  pendingBitmap?.close();
+  pendingBitmap = null;
+  pendingStudy = ++studyIndex;
+  sourceWidth = 1920;
+  sourceHeight = 1080;
+  regionGuide = null;
+  if (ratioAutomatic) inferRatio();
+  byId("source-name").textContent = "Terrain study " + (studyIndex + 1);
+  layoutCanvas();
+  invalidate(true);
+  setStatus("Terrain study generated");
+}
+
+function availableCommands() {
+  const commands = [
+    ["Export PNG", "Export", () => runExport("png", exportPng)],
+    ["Export video · MP4 or WebM", "Export", () => runExport("video", exportVideo)],
+    ["Export GIF loop", "Export", () => runExport("gif", exportGif)],
+    ["Open layer stack & opacity mixer", "Workspace", () => showLayers()],
+    ["Randomize all · roll new look", "Workspace", () => byId("randomize").click()],
+    ["Randomize geometry field", "Workspace", randomizeField],
+    ["Undo edit", "Workspace", () => undoEdit()],
+    ["Redo edit", "Workspace", () => undoEdit(true)],
+    ["Upload image or video", "Source", () => byId("upload").click()],
+    ["Generate new terrain study", "Source", newStudy],
+    ["Play or pause", "Playback", () => byId("play").click()],
+    ["Rewind timeline", "Playback", () => seekTimeline(0)],
+    ["Compare · toggle original and artwork", "Preview", () => setWipe(reveal === 100 ? 0 : 100)],
+    ["Show split comparison", "Preview", () => setWipe(50)],
+    ["Toggle edge analysis view", "Preview", () => {
+      edgeView = !edgeView;
+      invalidate();
+      setStatus(edgeView ? "Sobel analysis view" : "Composite view");
+    }]
+  ];
+  for (const [name, groups] of Object.entries(modules)) {
+    commands.push(["Open " + name, "Inspector", () => selectTab(name)]);
+    for (const [section, ...fields] of groups) {
+      commands.push([section, "Effect", () => focusEffect(name, section)]);
+      for (const field of fields) commands.push([section + " · " + field.name, "Control", () => focusEffect(name, section, field.key)]);
+    }
+  }
+  for (const name of Object.keys(looks)) commands.push([name, "Look preset", () => applyLook(name)]);
+  for (const [name, palette] of Object.entries(palettes)) commands.push([name, "Color preset", () => { commitEdit(); applyPalette(palette); refreshInspector(); }]);
+  for (const item of storedPresets()) {
+    commands.push([item.name, "Saved preset", () => {
+      try {
+        const preset = normalizePreset(item.settings);
+        commitEdit();
+        settings = preset;
+        refreshInspector();
+        invalidate(true);
+        setStatus("Loaded " + item.name);
+      } catch (error) { setStatus(error.message); }
+    }]);
+  }
+  return commands;
+}
+
+function highlightCommand(scroll = true) {
+  commandQuery.removeAttribute("aria-activedescendant");
+  for (const [index, item] of [...commandList.children].entries()) {
+    item.setAttribute("aria-selected", index === selectedCommand);
+    if (index === selectedCommand) {
+      commandQuery.setAttribute("aria-activedescendant", item.id);
+      if (scroll) item.scrollIntoView({ block: "nearest" });
+    }
+  }
+}
+
+function refreshCommands() {
+  const terms = commandQuery.value.toLowerCase().trim().split(/\s+/);
+  matchingCommands = availableCommands().filter(([title, type]) => terms.every(term => (title + " " + type).toLowerCase().includes(term)));
+  selectedCommand = 0;
+  commandList.replaceChildren();
+  for (const [index, [title, type]] of matchingCommands.entries()) {
+    const item = document.createElement("li");
+    item.id = "command-" + index;
+    item.setAttribute("role", "option");
+    const category = document.createElement("small");
+    category.textContent = type;
+    item.append(title, category);
+    item.onpointerdown = event => event.preventDefault();
+    item.onclick = () => executeCommand(index);
+    commandList.append(item);
+  }
+  byId("command-empty").hidden = Boolean(matchingCommands.length);
+  commandList.scrollTop = 0;
+  highlightCommand(false);
+}
+
+function executeCommand(index) {
+  const command = matchingCommands[index];
+  if (!command) return;
+  commandPalette.close();
+  command[2]();
+}
+
+function openCommands() {
+  if (exportKind || commandPalette.open || manualDialog.open) return;
+  commandQuery.value = "";
+  refreshCommands();
+  commandPalette.showModal();
+  commandQuery.focus();
+}
+
+byId("commands").onclick = openCommands;
+byId("commands").querySelector("kbd").textContent = /Mac|iPad|iPhone/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+commandQuery.oninput = refreshCommands;
+commandQuery.onkeydown = event => {
+  if (!matchingCommands.length) return;
+  if (event.key === "Enter") { event.preventDefault(); executeCommand(selectedCommand); }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const count = matchingCommands.length;
+    selectedCommand = (selectedCommand + (event.key === "ArrowDown" ? 1 : count - 1)) % count;
+    highlightCommand();
+  }
+};
+document.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  if (event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    if (commandPalette.open) commandPalette.close();
+    else openCommands();
+  }
+  if (event.key.toLowerCase() === "z" && !commandPalette.open && !event.target.matches?.("input, textarea, [contenteditable]")) {
+    event.preventDefault();
+    undoEdit(event.shiftKey);
+  }
+});
+art.addEventListener("click", event => {
+  if (!event.altKey || exportKind || wipe.contains(event.target)) return;
+  const rect = art.getBoundingClientRect();
+  regionGuide = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
+  invalidate(true);
+  setStatus("Subject focus set");
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && playing && !exportKind && (media || track)) byId("play").click();
+});
+
+if (location.hash.startsWith("#look=")) {
+  try {
+    const encoded = decodeURIComponent(location.hash.slice(6));
+    if (encoded.length > 24000) throw new Error("Remix link is too long.");
+    const json = new TextDecoder().decode(Uint8Array.from(atob(encoded), value => value.charCodeAt(0)));
+    settings = normalizePreset(JSON.parse(json).settings);
+    setStatus("Remix loaded");
+  } catch { setStatus("Could not read the remix link"); }
+}
+selectTab(activeTab);
+window.addEventListener("pagehide", () => {
+  stopMedia();
+  stopMicrophone();
+  removeTrack();
+});
+</script>
+</body>
+</html>
